@@ -1,42 +1,40 @@
 # Status
 
-**Last checkpoint:** November 28, 2026 · **Due:** November 30, 2026 (finish by November 29)
+**Last checkpoint:** November 28, 2026, 4 pm ET · **Due:** November 30, 2026 (owner aims to finish November 29)
 
-## Current gate
-**G1 closed** (data contract v1.4, D-075). **G2 approved** (D-080). **G3 (model and fairness) in progress.** Review decisions made (D-102 to D-105). Stage 1 and the three IBM models validated; waiting for owner calls Q-015, Q-016; then the Evaluator scores the test sets.
+## Start here (new session)
+1. Read `CLAUDE.md`, this file, `OPEN_ITEMS.md`, the latest entry in `docs/session_log.md`, then `specs/README.md`.
+2. **Raw data is not in git.** Ask the owner to attach `customer_invoices.csv` (Kaggle "Customer Invoices", 50k rows) and the IBM accounts-receivable CSV. Save them as `data/raw/customer_invoices.csv` and `data/raw/ibm_ar.csv`; `src/data/load.py` checks their SHA-256 values (contract section 1).
+3. `pip install -r requirements.txt --break-system-packages`, then `python3 -m pytest -q tests` (expect 36 passed).
+4. Models and MLflow runs are not in git: running notebooks 05, 06 and 07 recreates them in `models/` and `mlflow.db`.
+5. Working mode (D-096): the coordinator runs the work and brings the owner only decisions.
 
-## Done
-- Spec v2 created; spec v1 restored and unchanged
-- Repo connected; push works
-- Customer Invoices data profiled (`notebooks/01_profile_data.ipynb`, charts in `docs/img/`)
-- Data contract v1.3: Stage 2 inputs, notes data rules and IBM split approved (D-064 to D-068)
-- IBM split notebook with scikit-learn TimeSeriesSplit (`notebooks/03_ibm_split.ipynb`, chart `docs/img/ibm_split.png`)
-- History profile (`notebooks/02_history_profile.ipynb`)
-- Independent review done (`reports/review_2026-11-27.md`); technical fixes applied (D-099): calibrated probabilities, hardened masking, 32 tests
-- Notes generated with fake personal details, masked by rules (N6 = 0), read into signals (`notebooks/05_note_features.ipynb`)
-- Stage 2 rebuilt under D-103 and D-104, reviewed twice; what-if curve (`docs/img/stage2_notes_curve.png`, D-112); 36 tests
-- Stage 1 trained and validated (`notebooks/06_stage1_model.ipynb`, MLflow); infrastructure and security spec (`specs/infrastructure.md`); contract v1.5 (masking)
-- G2 feature spec, shared code (`src/data/load.py`, `src/features/history.py`), tests (4 pass), `notebooks/04_features.ipynb`
-- Coordinator and role specs v0.1 in `specs/agents/` (D-079); index in `specs/README.md`
-- Note features spec v0.1 (`specs/note_features.md`); seven signals approved (D-074)
-- Comparison models approved: Model A without notes (D-071), ceiling model (D-073)
-- Methodology set up: `CLAUDE.md`, `DECISIONS.md`, `OPEN_ITEMS.md`, `STATUS.md`, `specs/methodology.md`
+## Where things stand
+| Area | State |
+|---|---|
+| G1 data contract | Closed; contract v1.6 (`docs/data_contract.md`) |
+| G2 features | Approved (D-080, D-099) |
+| G3 models and fairness | Stage 1 and Stage 2 validated on the training period; two independent reviews done (`reports/`). Waiting: the Evaluator's test-set pass |
+| Stage 1 (50k data) | Logistic regression 0.82, XGBoost 0.83 AUC (validation); calibrated (D-100). Fairness: CA02 and new customers flagged far more often; app shows them as "review" (D-102) |
+| Stage 2 (IBM) | Only invoices unpaid on the Stage 2 date (D-103). What-if curve: Model B 0.78 to 0.85 AUC as disputes logged by day −10 go from 0% to 100%; Model A 0.79, ceiling 0.87 (D-112). Upper bound: rules-based reader |
+| App | **Not started** |
+| Infrastructure | Spec written (`specs/infrastructure.md`); nothing created in AWS |
+| Deck | Not started |
+
+## Next (in order)
+1. **Streamlit app** (`app/`), judge-facing (D-082): start-here walkthrough, per-session demo clock, risk dashboard with adjustable bands (D-085, D-105), invoice detail with plain-word reasons, Stage 2 re-score from notes, outreach draft (template until Bedrock is approved), model evidence page, "review" vs "chase" (D-102). Write `specs/app.md` first.
+2. Evaluator pass on both test sets, in a fresh session (`specs/agents/evaluator.md`).
+3. Dockerfile, then Terraform and deployment, only after the owner approves `specs/infrastructure.md` and Q-001 is answered.
+4. Demo script (gate G6) and deck. Final independent review before submitting.
+
+**Time risk:** with about a day left, protect a working, hosted Stage 1 demo first (build order D-052). If hosting isn't approved in time, fall back to a local run and say so in the deck.
 
 ## Waiting for the owner
-1. Approve `specs/infrastructure.md` and do owner steps 2, 3, 5 to 9
-2. Approve the coordinator spec (human-owned, `specs/agents/coordinator.md` section 3)
-3. Q-001: organizers' approval of the personal AWS and Claude accounts
-4. Q-014: copy the system spec into the repo (recommended)
-5. D-109 (routine notes on every invoice) and Q-020 (fairness rule at high late rates)
+1. Approve `specs/infrastructure.md` and do owner steps 2, 3 and 5 to 9 (section 3)
+2. Q-001: organizers' approval of the personal AWS and Claude accounts
+3. Approve the coordinator spec (human-owned, `specs/agents/coordinator.md`)
+4. D-109 (routine notes on every invoice) and Q-020 (fairness rule at high late rates)
+5. Q-014: copy the system spec into the repo (recommended)
 
-## Next
-1. Streamlit app (judge-facing: walkthrough, per-session clock, adjustable bands, SHAP reasons, outreach draft)
-2. Evaluator pass on the test sets (G3), in a separate session
-3. Terraform, SageMaker Pipeline, deploy (after owner approval of `specs/infrastructure.md`); then demo and deck
-
-## Plan
-| Day | Focus | State |
-|---|---|---|
-| 1 | Data and model | In progress: G1, G2 closed; Stage 1 validated |
-| 2 | Application | Not started |
-| 3 | Demo and deck | Not started |
+## Done (summary)
+Profiling (notebooks 01 to 03); features (04); notes generation, masking and reader (05); Stage 1 (06); Stage 2 with what-if curve (07); 36 tests; data contract v1.6; feature, note-feature and infrastructure specs; coordinator and role specs including reviewer; change control and review process; good versions in `docs/good_versions.md`.
