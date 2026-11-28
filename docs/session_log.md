@@ -38,3 +38,10 @@ A short, dated summary of each working session (D-106). It gives a fresh session
 - Next: `specs/app.md`, then the Streamlit app; then the evaluator pass; deployment only after the infrastructure spec and Q-001 are approved.
 - Owner asked to verify the STATUS rewrite lost nothing needed. A line-by-line diff showed three removals: the day plan (kept out: stale and superseded by the ordered Next list), history in Done (kept out: lives in DECISIONS.md and this log), and the reminder about PROPOSED records (restored, grouped; 37 decisions still await formal approval).
 
+
+## November 28, evening: new coordinator session
+- Consistency check: tests 30 passed, 6 skipped (raw data not attached). Found: contract v1.6.1 edited without recorded owner approval (D-115); `specs/README.md` stale (contract v1.4, features "waiting"); notebook 06 still on the superseded D-022 fairness rule (fixed, D-114); Q-003 to Q-007 open but not in STATUS.
+- Raw data files were not received; notebooks 05 to 07 not re-run.
+- Tasks T-001 to T-006 under D-108 (builder and reviewer sub-agents, briefs in `tasks/`, reports in `reports/`): `specs/app.md` drafted, reviewed (1 blocker: Model A scoring in the app against D-071; 7 major), revised, re-reviewed (0 blocker, 4 major), revised to v0.3. Fairness code shared and saved to files; 32 passed, 6 skipped.
+- Coordinator settlements recorded as D-113. New question Q-021 (9-hour estimate, cut line at 6.25 hours).
+- Waiting: approval of `specs/app.md` v0.3 and Q-021, D-115, raw data, plus earlier items.
