@@ -35,6 +35,11 @@
 3. Approve the coordinator spec (human-owned, `specs/agents/coordinator.md`)
 4. D-109 (routine notes on every invoice) and Q-020 (fairness rule at high late rates)
 5. Q-014: copy the system spec into the repo (recommended)
+6. **Decisions still PROPOSED** (only the owner can approve, reject or supersede; a new session should not treat these as settled). Grouped for batch approval:
+   - **Business definitions you have stated but not formally approved:** D-003 (no client data), D-005 (no unfair flagging), D-010 (datasets), D-011 (raw data not in git), D-012 (late = more than 3 days; "change the grace period to 3 days"), D-013 (split at October 1, 2019), D-015 (drop 131 invoices), D-016 (terms from the baseline date), D-017 (mask names), D-050 to D-052 (notes in scope, two predictions, build order)
+   - **Ways of working:** D-006, D-008, D-009, D-018, D-053 to D-055, D-060, D-076 to D-078 (methodology and rebuild goal), D-097 (change control), D-098 (three-point review), D-106 to D-108 (session log, reviewer spec, context packaging)
+   - **Technical, within approved specs:** D-021, D-031, D-089, D-092, D-111
+   - **Need an explicit call:** D-109 (routine notes on every invoice); and possibly superseded, owner to confirm: D-014 by D-063, D-020 by D-084, D-030 in part by D-082
 
 ## Done (summary)
 Profiling (notebooks 01 to 03); features (04); notes generation, masking and reader (05); Stage 1 (06); Stage 2 with what-if curve (07); 36 tests; data contract v1.6; feature, note-feature and infrastructure specs; coordinator and role specs including reviewer; change control and review process; good versions in `docs/good_versions.md`.

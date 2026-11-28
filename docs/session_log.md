@@ -36,3 +36,5 @@ A short, dated summary of each working session (D-106). It gives a fresh session
 ## November 28, 4 pm: handoff to a new session
 - The owner asked to continue in a new conversation. `STATUS.md` was rewritten with a "Start here" section (raw data must be re-attached; models are recreated by notebooks 05 to 07).
 - Next: `specs/app.md`, then the Streamlit app; then the evaluator pass; deployment only after the infrastructure spec and Q-001 are approved.
+- Owner asked to verify the STATUS rewrite lost nothing needed. A line-by-line diff showed three removals: the day plan (kept out: stale and superseded by the ordered Next list), history in Done (kept out: lives in DECISIONS.md and this log), and the reminder about PROPOSED records (restored, grouped; 37 decisions still await formal approval).
+
