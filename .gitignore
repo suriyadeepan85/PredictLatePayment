@@ -12,3 +12,5 @@ mlflow.db
 terraform.tfvars
 .terraform/
 *.tfstate*
+logs/
+app/data/

@@ -81,17 +81,22 @@ ax[2].tick_params(axis="x", labelsize=9)
 sns.despine(fig); fig.tight_layout()
 fig.savefig("../docs/img/stage1_validation.png")
 plt.show()"""),
-md("""## 4. Fairness check on the last validation fold (D-022)
+md("""## 4. Fairness check on the last validation fold (D-102)
 
-Flag the riskiest 20%, then compare each group's **false-alarm rate** (on-time invoices wrongly flagged) to the overall rate. Rule: no group above **1.25 times** the overall rate, unless that group really is late more often (its late rate is above the overall rate too)."""),
+Flag the riskiest 20%, then for each group compare its **false-alarm rate** (on-time invoices wrongly flagged) to the overall rate, and its **flag rate** to its own real late rate (`flag_vs_own_late = flag_rate / late_rate`). Rule (D-102): a group is **REVIEW** if `false_alarm_ratio > 1.25` **and** `flag_vs_own_late > 1.25`. Flagged invoices from a REVIEW group show in the app as "review", not "chase". Groups: business unit and history group, for both models. The rule lives in `T.fairness_check`, shared with notebook 07."""),
 code("""def fairness(model, group):
-    g = T.group_rates(last_valid, model, group)
-    g["check"] = np.where((g["false_alarm_ratio"] > 1.25) & (g["late_rate"] <= g.loc["ALL", "late_rate"]), "REVIEW", "ok")
-    return g.round(3)
+    return T.fairness_table(last_valid, model, group)
 
-fairness("xgboost", "business_code")"""),
-code("""fairness("xgboost", "hist_group")"""),
-code("""fairness("logistic", "business_code")"""),
+fair = {(m, g): fairness(m, g) for m in ["xgboost", "logistic"] for g in ["business_code", "hist_group"]}
+fair[("xgboost", "business_code")].round(3)"""),
+code("""fair[("xgboost", "hist_group")].round(3)"""),
+code("""fair[("logistic", "business_code")].round(3)"""),
+code("""fair[("logistic", "hist_group")].round(3)"""),
+code("""# The app reads the XGBoost tables (D-102)
+report = T.fairness_report({g: fair[("xgboost", g)] for g in ["business_code", "hist_group"]},
+                           model="stage1_xgboost", fold="5 (last rolling-validation fold, training period)")
+json.dump(report, open("../models/stage1_fairness.json", "w"), indent=2)
+print("wrote ../models/stage1_fairness.json")"""),
 md("""## 5. Train the final models and log everything to MLflow
 
 Final models are trained on all training invoices paid before October 1, 2019. The validation results above are what gets logged as their expected performance. The test set is still untouched."""),

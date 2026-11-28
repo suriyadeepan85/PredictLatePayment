@@ -120,7 +120,7 @@ def rolling_validation(train_df, n_splits=5, kinds=("baseline", "logistic", "xgb
 
 
 def group_rates(df, score_col, group_col, flag_share=0.2):
-    """Flag the top `flag_share` by score; report rates by group (D-022)."""
+    """Flag the top `flag_share` by score; report rates by group (input to the D-102 check)."""
     f = df[score_col].rank(method="first", ascending=False) <= flag_share * len(df)   # exactly the top share
     y = df["late"] == 1
     def agg(g):
@@ -133,6 +133,39 @@ def group_rates(df, score_col, group_col, flag_share=0.2):
     out.loc["ALL"] = overall
     out["false_alarm_ratio"] = out["false_alarm_rate"] / overall["false_alarm_rate"]
     return out
+
+
+FAIRNESS_RULE = "D-102"
+FAIRNESS_LIMIT = 1.25
+
+
+def fairness_check(rates):
+    """D-102: a group is REVIEW if its false-alarm rate is above 1.25 times the overall rate
+    AND its flag rate is above 1.25 times its own real late rate. `rates` comes from group_rates."""
+    out = rates.copy()
+    out["flag_vs_own_late"] = out["flag_rate"] / out["late_rate"]
+    fail = (out["false_alarm_ratio"] > FAIRNESS_LIMIT) & (out["flag_vs_own_late"] > FAIRNESS_LIMIT)
+    out["check"] = np.where(fail, "REVIEW", "ok")
+    return out
+
+
+def fairness_table(df, score_col, group_col, flag_share=0.2):
+    """group_rates followed by the D-102 check."""
+    return fairness_check(group_rates(df, score_col, group_col, flag_share))
+
+
+def fairness_report(tables, model, fold, flag_share=0.2):
+    """JSON-ready record of D-102 tables: {group type: DataFrame from fairness_table}, for the app."""
+    def num(v):
+        v = float(v)
+        return round(v, 4) if np.isfinite(v) else None
+    cols = ["late_rate", "flag_rate", "false_alarm_rate", "miss_rate", "false_alarm_ratio", "flag_vs_own_late"]
+    groups = {}
+    for group_type, t in tables.items():
+        groups[group_type] = {str(k): {"invoices": int(r["invoices"]), **{c: num(r[c]) for c in cols},
+                                       "check": str(r["check"])} for k, r in t.iterrows()}
+    return {"rule": FAIRNESS_RULE, "model": model, "fold": fold, "flag_share": flag_share,
+            "limits": {"false_alarm_ratio": FAIRNESS_LIMIT, "flag_vs_own_late": FAIRNESS_LIMIT}, "groups": groups}
 
 
 # ---- Dataset B (IBM): Model A, Model B (Stage 2), ceiling (D-064, D-071, D-073; specs/features.md) ----

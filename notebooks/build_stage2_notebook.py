@@ -77,12 +77,17 @@ print(f"Folds 2-4, logistic regression AUC: Model A {lr['model_a']:.3f}, Model B
 print(f"At 70% noted, knowing about logged disputes recovers {share(lr):.0%} of the ceiling's gain (all folds: {share(lr_all):.0%})")"""),
 md("## 2. Fairness, Model B, last fold (D-102): country code and history group"),
 code("""def fairness(group):
-    f = T.group_rates(last_valid, "model_b_logistic", group)
-    f["flag_vs_own_late"] = f["flag_rate"] / f["late_rate"]
-    f["check"] = np.where((f["false_alarm_ratio"] > 1.25) & (f["flag_vs_own_late"] > 1.25), "REVIEW", "ok")
-    return f.round(3)
-fairness("country_code")"""),
-code("""fairness("hist_group")"""),
+    return T.fairness_table(last_valid, "model_b_logistic", group)   # same D-102 code as notebook 06
+
+fair = {g: fairness(g) for g in ["country_code", "hist_group"]}
+fair["country_code"].round(3)"""),
+code("""fair["hist_group"].round(3)"""),
+code("""# The app reads these tables (D-102)
+os.makedirs("../models", exist_ok=True)
+report = T.fairness_report(fair, model="model_b_logistic",
+                           fold="4 (last rolling-validation fold, training period; note generation seed 42, 70% noted)")
+json.dump(report, open("../models/stage2_fairness.json", "w"), indent=2)
+print("wrote ../models/stage2_fairness.json")"""),
 md("""**Note on the rule:** about 43% of these invoices are late but only 20% are flagged, so a group's flag rate rarely exceeds 1.25 times its own late rate. The second condition of D-102 therefore almost never triggers here (open item Q-020)."""),
 md("""## 3. The what-if curve: gain from notes against the share of disputes noted by the Stage 2 day
 
