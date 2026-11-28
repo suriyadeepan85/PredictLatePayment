@@ -45,3 +45,4 @@ A short, dated summary of each working session (D-106). It gives a fresh session
 - Tasks T-001 to T-006 under D-108 (builder and reviewer sub-agents, briefs in `tasks/`, reports in `reports/`): `specs/app.md` drafted, reviewed (1 blocker: Model A scoring in the app against D-071; 7 major), revised, re-reviewed (0 blocker, 4 major), revised to v0.3. Fairness code shared and saved to files; 32 passed, 6 skipped.
 - Coordinator settlements recorded as D-113. New question Q-021 (9-hour estimate, cut line at 6.25 hours).
 - Waiting: approval of `specs/app.md` v0.3 and Q-021, D-115, raw data, plus earlier items.
+- Raw data: owner attached the Kaggle invoices file (SHA-256 match). The owner had never uploaded the IBM file; an exact SHA-256 copy was found on GitHub (source in `STATUS.md`). 38 tests pass. Notebooks 05 to 07 re-run (ipykernel installed); figures reproduce; D-102 fairness results recorded as D-116.

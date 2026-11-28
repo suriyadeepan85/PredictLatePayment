@@ -4,7 +4,7 @@
 
 ## Start here (new session)
 1. Read `CLAUDE.md`, this file, `OPEN_ITEMS.md`, the latest entry in `docs/session_log.md`, then `specs/README.md`.
-2. **Raw data is not in git.** Ask the owner to attach `customer_invoices.csv` (Kaggle "Customer Invoices", 50k rows) and the IBM accounts-receivable CSV. Save them as `data/raw/customer_invoices.csv` and `data/raw/ibm_ar.csv`; `src/data/load.py` checks their SHA-256 values (contract section 1).
+2. **Raw data is not in git.** Ask the owner to attach `customer_invoices.csv` (Kaggle "Customer Invoices", 50k rows). The IBM file was never uploaded by the owner; an exact copy (SHA-256 verified Nov 28) is at `https://raw.githubusercontent.com/pthiagu2/DataMining/master/WA_Fn-UseC_-Accounts-Receivable.csv` (other GitHub copies differ). Notebook execution needs `pip install ipykernel` and `python3 -m ipykernel install --user --name python3`. Save them as `data/raw/customer_invoices.csv` and `data/raw/ibm_ar.csv`; `src/data/load.py` checks their SHA-256 values (contract section 1).
 3. `pip install -r requirements.txt --break-system-packages`, then `python3 -m pytest -q tests` (expect 38 passed with raw data; without it, 32 passed and 6 skipped).
 4. Models and MLflow runs are not in git: running notebooks 05, 06 and 07 recreates them in `models/` and `mlflow.db`.
 5. Working mode (D-096): the coordinator runs the work and brings the owner only decisions.
@@ -15,14 +15,13 @@
 | G1 data contract | Closed; contract v1.6 (`docs/data_contract.md`) |
 | G2 features | Approved (D-080, D-099) |
 | G3 models and fairness | Stage 1 and Stage 2 validated on the training period; two independent reviews done (`reports/`). Waiting: the Evaluator's test-set pass |
-| Stage 1 (50k data) | Logistic regression 0.82, XGBoost 0.83 AUC (validation); calibrated (D-100). Fairness: notebook 06 now applies D-102 (it used the old D-022 rule, D-114); results pending a re-run with data |
+| Stage 1 (50k data) | Logistic regression 0.82, XGBoost 0.83 AUC (validation); calibrated (D-100). Fairness under D-102 (D-114, D-116): CA02, U013, U002 and customers with limited or no history show as "review" |
 | Stage 2 (IBM) | Only invoices unpaid on the Stage 2 date (D-103). What-if curve: Model B 0.78 to 0.85 AUC as disputes logged by day −10 go from 0% to 100%; Model A 0.79, ceiling 0.87 (D-112). Upper bound: rules-based reader |
 | App | Spec `specs/app.md` v0.3 written and reviewed twice (T-002, T-005); **waiting for owner approval**. Code not started |
 | Infrastructure | Spec written (`specs/infrastructure.md`); nothing created in AWS |
 | Deck | Not started |
 
 ## Next (in order)
-0. Re-attach raw data; re-run notebooks 05 to 07 (now also writes the fairness files).
 1. **Streamlit app** (`app/`) from `specs/app.md` v0.3 once approved: build order and cut line in its section 9 (D-113).
 2. Evaluator pass on both test sets, in a fresh session (`specs/agents/evaluator.md`).
 3. Dockerfile, then Terraform and deployment, only after the owner approves `specs/infrastructure.md` and Q-001 is answered.
@@ -31,11 +30,11 @@
 **Time risk:** with about a day left, protect a working, hosted Stage 1 demo first (build order D-052). If hosting isn't approved in time, fall back to a local run and say so in the deck.
 
 ## Waiting for the owner
-0. **Approve `specs/app.md` v0.3** (and Q-021, the 9-hour estimate with cut line); confirm or reject the contract v1.6.1 edit (D-115); re-attach the two raw data files
+0. **Approve `specs/app.md` v0.3** (and Q-021, the 9-hour estimate with cut line); confirm or reject the contract v1.6.1 edit (D-115)
 1. Approve `specs/infrastructure.md` and do owner steps 2, 3 and 5 to 9 (section 3)
 2. Q-001: organizers' approval of the personal AWS and Claude accounts
 3. Approve the coordinator spec (human-owned, `specs/agents/coordinator.md`)
-4. D-109 (routine notes on every invoice) and Q-020 (fairness rule at high late rates)
+4. D-109 (routine notes on every invoice) and Q-020 (fairness rule at high late rates; confirmed on rebuild: country 406 at 3.2 times the false-alarm rate passes, D-116)
 5. Q-014: copy the system spec into the repo (recommended)
 6. **Decisions still PROPOSED** (only the owner can approve, reject or supersede; a new session should not treat these as settled). Grouped for batch approval:
    - **Business definitions you have stated but not formally approved:** D-003 (no client data), D-005 (no unfair flagging), D-010 (datasets), D-011 (raw data not in git), D-012 (late = more than 3 days; "change the grace period to 3 days"), D-013 (split at October 1, 2019), D-015 (drop 131 invoices), D-016 (terms from the baseline date), D-017 (mask names), D-050 to D-052 (notes in scope, two predictions, build order)
