@@ -46,7 +46,7 @@ Cards hold `validation` with `auc`, `pr_auc`, `top20_capture` only (averaged ove
 | File | Allowed contents |
 |---|---|
 | `stage1_rows.parquet` | Replay (open) invoices of the invoice set: masked label, invoice ID, posting date, due date, amount, currency, business unit, history group, invoice count, and the Stage 1 bundle's input columns computed as of each posting date |
-| `stage2_rows.parquet` | IBM-set invoices in the D-103 population (unpaid on their Stage 2 date; no outcomes): masked label, invoice ID, amount, invoice date, due date, Stage 2 date, country code, history group, and Model A's input columns (no note signals, no Disputed flag) |
+| `stage2_rows.parquet` | IBM-set invoices in the D-103 population (unpaid on their Stage 2 date; no outcomes): masked label, `customer_key` (salted one-way hash, join key for notes only, never shown; D-136), invoice ID, amount, invoice date, due date, Stage 2 date, country code, history group, and Model A's input columns (no note signals, no Disputed flag) |
 | `fairness.json` | Copy of the three fairness files (2.1) |
 | `metrics.json` | Copy of `validation_metrics.json` (2.2) |
 | `thresholds.json` | Default cut-offs for `stage1`, `model_a`, `model_b` from last-fold scores (D-105, m5; Stage 1 today high ≥ 0.141, medium ≥ 0.059, D-126), with the fold; `cad_to_usd: 0.75` (coordinator, Nov 28, T-007: approximate 2019 to 2020 average; owner assumption) |
@@ -186,5 +186,6 @@ Open for the owner:
 | Nov 28, 2026 | v0.1: first draft (T-001) |
 | Nov 28, 2026 | v0.2: fixes from review T-002, coordinator settlements P1 to P6, O1, O4 to O6 (T-003) |
 | Nov 28, 2026 | v0.3: fixes from review T-005: M1 to M4, m1 to m6 (T-006) |
+| Nov 29, 2026 | v0.4.2 (owner, D-136 to D-140): `customer_key` allowed in `stage2_rows`; Stage 2 screen shows only the 320 test-period invoices (D-137); calibration sentence (D-140) |
 | Nov 28, 2026 | v0.4.1 (coordinator): IBM-set amounts "currency not stated" (A-010); verified facts in section 10 |
 | Nov 28, 2026 | v0.4 (T-007): live scoring through `score(...)` (D-120); Stage 1 logistic with logistic reasons and D-126 cut-offs (D-119); exposure in USD, labels, column order, sort (D-118); monitor action; Stage 2 side by side with Model A (D-117); notes read live from the committed file (D-125); fairness for logistic Stage 1 and Model A; metrics file and evidence page (business req. 8); start here, clock lower limit, capacity box; roles (D-122); build order, re-estimate, drop list and left-out items (D-121); tests A1 to A18 and business acceptance mapping |
