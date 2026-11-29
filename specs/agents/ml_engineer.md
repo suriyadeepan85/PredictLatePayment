@@ -44,7 +44,7 @@ Logistic regression first, as a simple, explainable reference; then XGBoost (D-0
 | M1 | Stage 1 beats the baseline on test-set AUC and top-20% capture |
 | M2 | Model B beats Model A on the same IBM test invoices; the gap is reported with a bootstrap 95% interval |
 | M3 | Model B is not near-perfect (leakage alarm, contract section 6 rule 7) |
-| M4 | Fairness: no group's false-alarm rate above 1.25 times the overall rate, unless that group's real late rate is also higher (D-022, D-072) |
+| M4 | Fairness (D-102, wording corrected by D-146): a group fails (REVIEW) when its false-alarm rate is above 1.25 times the overall rate AND its flag rate is above 1.25 times its own late rate; a failing group must be routed to human review in the app |
 | M5 | Reruns with the same seed give the same metrics |
 
 ## 8. Model interface

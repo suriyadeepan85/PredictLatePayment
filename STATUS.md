@@ -23,7 +23,7 @@
 
 ## Next (in order)
 1. Colour pass (small change, one branch, cheaper model): theme, coloured labels and action tags, band cards. Just before hosting.
-2. Zip of models and app data plus run steps for the owner's laptop or a private Hugging Face Space (owner preview).
+2. Owner preview: a full package (code, 3 models, masked app data) for a private Hugging Face Space, given to the owner as a file; never in git. Judges' hosting stays on AWS.
 3. Evaluator pass on both test sets (`specs/agents/evaluator.md`; fresh session, test sets touched once), then the evidence page switches to test figures.
 4. Hosting: owner AWS steps (`specs/infrastructure.md` section 3), then DevOps Engineer writes the Dockerfile, Makefile and Terraform; review; owner runs plan, apply, deploy.
 5. D-128 decision point: after hosting and the Evaluator, ask the owner about the SageMaker pipeline and endpoint.
