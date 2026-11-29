@@ -72,25 +72,38 @@ def _fixture_env(monkeypatch, tmp_path):
     return d
 
 
-def test_qa_a18_first_three_sorted_rows_highlighted_on_screen(monkeypatch, tmp_path):
-    """A18 on screen: N = 3 highlights exactly the first 3 rows of the sorted table
-    (test_app.py checks only the mask helper and a caption)."""
+def _fixture_session(ds: str):
+    """Log in, lock ``ds`` and run today's batch (spec 11.1, 11.2; T-030)."""
     from streamlit.testing.v1 import AppTest
-    _fixture_env(monkeypatch, tmp_path)
     at = AppTest.from_file(APP, default_timeout=60)
     at.run()
     at.text_input(key="pw_input").set_value("pw")
     at.button(key="pw_enter").click().run()
-    at.radio(key="page").set_value("Dashboard").run()
-    at.button(key="clock_p7").click().run()
+    at.radio(key="ds_choice").set_value(ds)
+    at.button(key="ds_lock").click().run()
+    at.radio(key="page").set_value("Today's run").run()
+    at.button(key="run_btn").click().run()
+    return at
+
+
+def test_qa_a18_first_three_sorted_rows_highlighted_on_screen(monkeypatch, tmp_path):
+    """A18 on screen: N = 3 highlights exactly the first 3 rows of the sorted table
+    (test_app.py checks only the mask helper and a caption). T-030: the table is on the
+    Invoices page; the label and action cells also carry colour, so only the highlight rule's
+    cells are counted."""
+    _fixture_env(monkeypatch, tmp_path)
+    at = _fixture_session("invoice_set")
+    at.radio(key="page").set_value("Invoices").run()
     at.number_input(key="capacity").set_value(3).run()
     assert not at.exception
     css = at.dataframe[0].proto.arrow_data.styler.styles
-    lit = sorted({int(m) for m in re.findall(r"_row(\d+)_col\d+", css)})
+    lit_rules = [sel for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css) if "#fff3cd" in body]
+    lit = sorted({int(m) for sel in lit_rules for m in re.findall(r"_row(\d+)_col\d+", sel)})
     assert "#fff3cd" in css and lit == [0, 1, 2]
     v = at.dataframe[0].value
     v = v.data if hasattr(v, "data") else v
-    assert v["Invoice ID"].tolist()[:3] == ["1002", "1003", "1001"]
+    # T-030 fixture adds 1009 (due on receipt, high band, exposure 400) third in priority order
+    assert v["Invoice ID"].tolist()[:3] == ["1002", "1003", "1009"]
 
 
 def test_qa_a8_stage1_cad_draft_names_the_invoice_amount(monkeypatch, tmp_path):
@@ -111,17 +124,12 @@ def test_qa_a8_stage1_cad_draft_names_the_invoice_amount(monkeypatch, tmp_path):
 
 
 def test_qa_stage2_draft_shows_nothing_is_sent(monkeypatch, tmp_path):
-    """3.7 on the Stage 2 screen: the draft carries "Nothing is sent" (A15 checks the button only)."""
-    from streamlit.testing.v1 import AppTest
+    """3.7 on the IBM-set invoice detail (T-030: was the Stage 2 screen): the draft carries
+    "Nothing is sent" (A15 checks the button only)."""
     _fixture_env(monkeypatch, tmp_path)
-    at = AppTest.from_file(APP, default_timeout=60)
-    at.run()
-    at.text_input(key="pw_input").set_value("pw")
-    at.button(key="pw_enter").click().run()
-    at.session_state["stage2_date"] = dt.date(2020, 3, 1)
-    at.session_state["stage2_picker"] = dt.date(2020, 3, 1)
-    at.radio(key="page").set_value("Stage 2 re-check").run()
-    at.selectbox(key="s2_pick").set_value("2001").run()
+    at = _fixture_session("ibm_set")
+    at.radio(key="page").set_value("Invoices").run()
+    at.selectbox(key="inv_pick").set_value("2001").run()
     notice = "Draft only. Nothing is sent. A person approves every message."
     assert notice in [str(c.value) for c in at.caption]            # beside the button
     at.button(key="s2_draft_btn").click().run()
@@ -198,7 +206,8 @@ def _leaks(cells: set[str], text: str, names, custs, ibm, extra=()) -> dict:
 @real
 def test_qa_real_app_files_hold_no_names_ids_or_outcomes():
     names, custs, ibm = _raw_identifiers()
-    for f in sorted(REAL_DATA.iterdir()):
+    # charts/ (T-029) holds charts.json and PNGs: the JSON is scanned like the other files, PNGs are skipped
+    for f in sorted(p for p in REAL_DATA.rglob("*") if p.is_file() and p.suffix in (".parquet", ".json")):
         if f.suffix == ".parquet":
             df = pd.read_parquet(f)
             assert not ({c.lower() for c in df.columns} & FORBIDDEN_COLUMNS), f.name
@@ -286,18 +295,31 @@ def real_session(tmp_path_factory):
     predict.clear_cache()
     _OPENED.clear()
     _RECORD["on"] = True
+    # T-030: pages are keyed "<dataset>:<page>"; both datasets are locked in turn and today's
+    # batch is run for each; the session ends locked to the invoice set, run done.
     pages: dict[str, tuple[str, set[str]]] = {}
+    notes_text: list[str] = []
     at = AppTest.from_file(APP, default_timeout=300)
     at.run()
     at.text_input(key="pw_input").set_value("qa-pw")
     at.button(key="pw_enter").click().run()
     excs = {}
-    for page in S.PAGES:
-        at.radio(key="page").set_value(page).run()
-        excs[page] = list(at.exception)
-        pages[page] = _page_text(at)
+    at.radio(key="ds_choice").set_value("ibm_set")
+    at.button(key="ds_lock").click().run()
+    for ds in ("ibm_set", "invoice_set"):
+        if ds == "invoice_set":
+            at.button(key="ds_switch").click().run()
+        at.radio(key="page").set_value("Today's run").run()
+        at.button(key="run_btn").click().run()
+        for page in S.PAGES:
+            at.radio(key="page").set_value(page).run()
+            excs[f"{ds}:{page}"] = list(at.exception)
+            pages[f"{ds}:{page}"] = _page_text(at)
+        if ds == "ibm_set":
+            notes_text = [n["note_text"] for b in at.session_state["ibm_scores"]["b"].values()
+                          for n in b["notes"]]
     _RECORD["on"] = False                                  # opened paths: this app session only
-    yield {"at": at, "pages": pages, "excs": excs, "logs": logs}
+    yield {"at": at, "pages": pages, "excs": excs, "logs": logs, "notes_text": notes_text}
     for k, v in old.items():
         if v is None:
             os.environ.pop(k, None)
@@ -309,7 +331,8 @@ def real_session(tmp_path_factory):
 def test_qa_real_smoke_every_page_and_go_button(real_session):
     at = real_session["at"]
     assert all(v == [] for v in real_session["excs"].values()), real_session["excs"]
-    assert "Scoring: live, in-app model" in real_session["pages"]["Start here"][0]
+    assert len(real_session["excs"]) == 2 * len(S.PAGES)
+    assert "Scoring: live, in-app model" in real_session["pages"]["invoice_set:Start here"][0]
     at.radio(key="page").set_value("Start here").run()
     keys = [b.key for b in at.button if str(b.key).startswith("go_")]
     assert keys == ["go_1", "go_2", "go_3", "go_4", "go_5"]
@@ -325,9 +348,17 @@ def test_qa_real_screens_show_no_names_ids_keys_or_outcomes(real_session):
     keys = tuple(pd.read_parquet(REAL_DATA / "stage2_rows.parquet")["customer_key"].unique())
     for page, (text, cells) in real_session["pages"].items():
         assert _leaks(cells, text, names, custs, ibm, extra=keys) == {}, page
+        # T-030: the IBM-set detail now opens the riskiest invoice, whose synthetic notes can
+        # contain the plain word "disputed". Only the word scan skips the note bodies (each shown
+        # with the synthetic-note label); the name, ID and key scan above covers them in full.
+        iso = re.compile(r"\d{4}-\d{2}-\d{2}")        # note dates are shown moved (replay)
+        scan = iso.sub("D", text)
+        for body in real_session["notes_text"]:
+            scan = scan.replace(iso.sub("D", body), "")
         for word in ("customer_key", "name_customer", "cust_number", "customerID", "clear_date",
                      "SettledDate", "DaysLate", "days_late", "Disputed", "disputed"):
-            assert word not in text, (page, word)
+            assert word not in scan, (page, word)
+        assert not re.search(r"(^|,)\s*[Dd]isputed\s*(,|$)", text, re.M), page   # no such column
 
 
 @real
@@ -340,14 +371,20 @@ def test_qa_real_app_never_opens_raw_notes(real_session):
     assert [p for p in _OPENED if p.endswith("stage1_logistic.joblib")]
 
 
-def _set_stage1(at, day):
-    at.session_state["stage1_date"] = day
-    at.session_state["stage1_picker"] = day
+def _lock(at, ds):
+    """T-030: lock ``ds`` (switching if needed) and make sure today's batch is run."""
+    if at.session_state["dataset"] != ds:
+        at.button(key="ds_switch").click().run()
+    if not at.session_state["run_log"]:
+        at.radio(key="page").set_value("Today's run").run()
+        at.button(key="run_btn").click().run()
     return at
 
 
-def _dashboard(at):
-    at.radio(key="page").set_value("Dashboard").run()
+def _dashboard(at, ds="invoice_set"):
+    """The invoice table (T-030: the Invoices page; was the Dashboard)."""
+    _lock(at, ds)
+    at.radio(key="page").set_value("Invoices").run()
     assert not at.exception
     v = at.dataframe[0].value
     return v.data if hasattr(v, "data") else v
@@ -356,7 +393,7 @@ def _dashboard(at):
 def _detail_fields(at) -> dict:
     t = "\n".join(str(m.value) for m in at.markdown)
     return {
-        "probability": re.search(r"Probability of late payment: \*\*([0-9.]+)\*\*", t).group(1),
+        "chance": re.search(r"Estimated chance of late payment: \*\*([^*]+)\*\*", t).group(1),
         "label": re.search(r"Label: \*\*([^*]+)\*\*", t).group(1),
         "action": re.search(r"Action: \*\*([^*]+)\*\*", t).group(1),
         "exposure": re.search(r"Exposure \(amount × probability\): ([0-9,.]+) USD", t).group(1),
@@ -365,9 +402,8 @@ def _detail_fields(at) -> dict:
 
 @real
 def test_qa_real_dashboard_and_detail_agree_and_totals_equal_hand_sums(real_session):
+    # T-030: every open invoice is in today's run (no demo date); summary cards on Today's run
     at = real_session["at"]
-    first = C.load_app_data(str(REAL_DATA))["first_replay"]
-    _set_stage1(at, first + dt.timedelta(days=30))
     at.session_state["capacity"] = 0
     shown = _dashboard(at)
     # hand sums from score() directly, not from the app's helpers
@@ -376,12 +412,12 @@ def test_qa_real_dashboard_and_detail_agree_and_totals_equal_hand_sums(real_sess
     sc = predict.score("stage1", d["stage1_rows"])
     rows = d["stage1_rows"].assign(invoice_id=d["stage1_rows"]["invoice_id"].astype(str))
     rows = rows.merge(sc[["invoice_id", "probability"]].astype({"invoice_id": str}), on="invoice_id")
-    rows = rows[pd.to_datetime(rows["posting_date"]).dt.date <= first + dt.timedelta(days=30)]
     t = d["thresholds"]["stage1"]
     usd = rows["amount"].where(rows["currency"].str.upper() != "CAD", rows["amount"] * d["cad_to_usd"])
     band = pd.cut(rows["probability"], [-1, t["medium"], t["high"], 2], right=False,
                   labels=["low", "medium", "high"]).astype(str)
     assert len(shown) == len(rows)
+    at.radio(key="page").set_value("Today's run").run()
     metrics = {m.label: str(m.value) for m in at.metric}
     for b, lab in C.LABELS.items():
         assert metrics[f"{lab}: invoices"] == str(int((band == b).sum()))
@@ -391,33 +427,41 @@ def test_qa_real_dashboard_and_detail_agree_and_totals_equal_hand_sums(real_sess
     text = "\n".join(str(m.value) for m in at.markdown)
     share = (usd * rows["probability"])[band == "high"].sum() / (usd * rows["probability"]).sum()
     assert f"Likely late: {int((band == 'high').sum())} invoices, {share:.0%} of total exposure" in text
-    assert "at risk" not in real_session["pages"]["Dashboard"][0].lower()
+    assert "at risk" not in real_session["pages"]["invoice_set:Today's run"][0].lower()
+    assert "at risk" not in real_session["pages"]["invoice_set:Invoices"][0].lower()
     # same invoice -> same probability, label and action on dashboard and detail
     sample = pd.concat([shown.head(3), shown[shown["Label"] == "Watch"].head(1),
                         shown[shown["Action"] == "chase"].head(1), shown.tail(1)])
     for _, r in sample.iterrows():
-        at.radio(key="page").set_value("Dashboard").run()
-        at.selectbox(key="dash_pick").set_value(r["Invoice ID"])
-        at.button(key="dash_open").click().run()
+        at.radio(key="page").set_value("Invoices").run()
+        at.selectbox(key="inv_pick").set_value(r["Invoice ID"]).run()
         assert not at.exception
         f = _detail_fields(at)
-        assert f["probability"] == f"{r['Probability']:.3f}", r["Invoice ID"]
+        assert f["chance"] == r["Chance of late payment"], r["Invoice ID"]
+        prob = float(sc.astype({"invoice_id": str}).set_index("invoice_id").loc[r["Invoice ID"], "probability"])
+        assert f["chance"] == C.chance_text(prob), r["Invoice ID"]
         assert f["label"] == r["Label"] and f["action"] == r["Action"], r["Invoice ID"]
         assert f["exposure"] == f"{r[C.EXPOSURE_COL]:,.2f}", r["Invoice ID"]
 
 
 @real
 def test_qa_real_slider_never_changes_a_probability(real_session):
+    # T-030: sliders on Today's run; the table shows the chance as text, so the stored session
+    # probabilities are compared too
     at = real_session["at"]
-    before = _dashboard(at).set_index("Invoice ID")["Probability"]
+    before = _dashboard(at).set_index("Invoice ID")["Chance of late payment"]
+    probs = at.session_state["stage1_scores"]["scores"].copy()
     scored = at.session_state["stage1_scores"]["scored_at"]
+    at.radio(key="page").set_value("Today's run").run()
     at.slider(key="sl_high").set_value(0.5).run()
     at.slider(key="sl_medium").set_value(0.2).run()
-    after = _dashboard(at).set_index("Invoice ID")["Probability"]
+    assert C.FAIRNESS_CAPTION in "\n".join(str(c.value) for c in at.caption)
+    after = _dashboard(at).set_index("Invoice ID")["Chance of late payment"]
+    assert at.session_state["stage1_scores"]["scores"].equals(probs)
     assert at.session_state["cutoffs"] == {"medium": pytest.approx(0.2), "high": pytest.approx(0.5)}
     assert after.loc[before.index].equals(before)
     assert at.session_state["stage1_scores"]["scored_at"] == scored
-    assert C.FAIRNESS_CAPTION in "\n".join(str(c.value) for c in at.caption)
+    at.radio(key="page").set_value("Today's run").run()
     at.button(key="cut_reset").click().run()
 
 
@@ -430,23 +474,25 @@ def test_qa_real_stage2_queue_is_the_320_test_period_invoices(real_session):
     test_ids = set(b.loc[b["set"] == "test", "invoice_id"].astype(str))
     expected = set(s2["invoice_id"].astype(str)) & test_ids
     assert len(expected) == 320
-    at.session_state["stage2_date"] = dt.date(2014, 1, 31)
-    at.session_state["stage2_picker"] = dt.date(2014, 1, 31)
-    at.radio(key="page").set_value("Stage 2 re-check").run()
-    assert not at.exception
-    q = at.dataframe[0].value
+    # T-030: the IBM-set Invoices table (was the Stage 2 queue)
+    q = _dashboard(at, "ibm_set")
     assert len(q) == 320 and set(q["Invoice ID"].astype(str)) == expected
-    # the queue's History-only probability equals the side-by-side History-only column
-    sbs = at.dataframe[1].value.set_index("")
-    inv = sbs.loc["Invoice ID", "History only"]
-    assert f"{q.set_index('Invoice ID').loc[inv, 'History only probability']:.3f}" == \
-        sbs.loc["Probability", "History only"]
+    # the table's invoice-day chance equals the detail's invoice-day (history only) column
+    from app.screens import invoices as INV
+    inv = at.session_state["selected_invoice"]
+    sbs = next(d.value for d in at.dataframe if INV.COL_A in getattr(d.value, "data", d.value).columns)
+    sbs = getattr(sbs, "data", sbs).set_index("")
+    assert q.set_index("Invoice ID").loc[inv, "Invoice-day chance"] == \
+        sbs.loc["Chance of late payment", INV.COL_A]
 
 
 @real
 def test_qa_real_claim_wording_present(real_session):
+    # T-030: evidence of both datasets; the 10-day check wording on the IBM-set Invoices detail
+    # and (what-if) IBM-set evidence pages
     p = {k: v[0] for k, v in real_session["pages"].items()}
-    ev, s2 = p["Model evidence"], p["Stage 2 re-check"]
+    ev = p["invoice_set:Evidence and charts"] + "\n" + p["ibm_set:Evidence and charts"]
+    s2 = p["ibm_set:Invoices"] + "\n" + p["ibm_set:Evidence and charts"]
     assert "Validation on the training period" in ev
     assert "not statistically reliable" in ev
     assert "waiting for the Evaluator" in ev
@@ -464,11 +510,11 @@ def test_qa_real_claim_wording_present(real_session):
 @real
 def test_qa_real_every_note_carries_the_synthetic_label(real_session):
     at = real_session["at"]
-    at.radio(key="page").set_value("Stage 2 re-check").run()
-    for inv in at.selectbox(key="s2_pick").options[:5]:
-        at.selectbox(key="s2_pick").set_value(inv).run()
+    _dashboard(at, "ibm_set")                              # T-030: IBM-set Invoices detail
+    for inv in at.selectbox(key="inv_pick").options[:5]:
+        at.selectbox(key="inv_pick").set_value(inv).run()
         assert not at.exception
-        b = at.session_state["stage2_b"][str(inv)]
+        b = at.session_state["ibm_scores"]["b"][str(inv)]
         n_notes = len(b["notes"])
         caps = [str(c.value) for c in at.caption].count("Synthetic note, anchored to a real dispute event")
         assert caps == n_notes, inv
@@ -487,8 +533,7 @@ def test_qa_real_stage1_draft_nothing_is_sent_and_log_is_clean(real_session):
     if chase.empty:
         pytest.skip("no high-band chase invoice at this demo date")
     inv = chase.iloc[0]["Invoice ID"]
-    at.selectbox(key="dash_pick").set_value(inv)
-    at.button(key="dash_open").click().run()
+    at.selectbox(key="inv_pick").set_value(inv).run()
     at.button(key="draft_btn").click().run()
     assert not at.exception
     caps = "\n".join(str(c.value) for c in at.caption)

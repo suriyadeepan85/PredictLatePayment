@@ -1,0 +1,72 @@
+{
+  "invoice_set": [
+    {
+      "file": "invoice_set_drivers.png",
+      "title": "The biggest push toward late payment is \"Share of past invoices paid late\"; the biggest push toward on time is \"Payment terms: standard terms group 4 (code NAM4)\"",
+      "how_to_read": "Each bar is one thing the model looks at. A bar to the right (red) makes late payment more likely; a bar to the left (green) makes it less likely. The longer the bar, the bigger the push for a typical difference between invoices. Bars show direction and rough size, not exact percentages.",
+      "business_meaning": "These are the facts the estimate leans on, so a collector can see whether the reasons make sense and can explain a flag to a customer or a manager. It shows association in past data, not proof that one thing causes late payment."
+    },
+    {
+      "file": "invoice_set_gains.png",
+      "title": "Working the riskiest 20% of invoices reaches 1,078 of the 1,690 late ones (64%)",
+      "how_to_read": "Test invoices (invoices posted from 1 October 2019) are ordered from highest to lowest estimated risk. Move right along the bottom to see how many invoices the team has worked; the blue line shows what share of all late invoices that work reaches. The dashed line is what random order would give. The purple dot marks the riskiest 20%.",
+      "business_meaning": "If the team can only chase a fifth of the invoices, working them in this order reaches about 64% of the late ones, against about 20% in random order. This is measured on invoices the model never saw during building, though a different customer base could do better or worse."
+    },
+    {
+      "file": "invoice_set_confusion.png",
+      "title": "At the saved alert line the model flags 2,204 invoices and 1,020 of them are really late (46%); it catches 60% of all late invoices",
+      "how_to_read": "All 12,526 test invoices fall into one of four boxes. The top row holds invoices that were really paid late, the bottom row those paid on time. The left column holds invoices the model flagged as likely late at the alert line saved before testing; the right column holds the rest. Green and grey boxes are right calls; amber and red are mistakes.",
+      "business_meaning": "Of the invoices the model flags, 46% are really late, so about 5 in 10 flags are worth the effort. The model also misses 670 late invoices that it did not flag. A person decides what to do with every flag; the flags are a guide for where to look first."
+    },
+    {
+      "file": "invoice_set_calibration.png",
+      "title": "Estimated risk is close to the real late rate overall (12.7% estimated, 13.5% actual)",
+      "how_to_read": "Test invoices are sorted into groups by the model's estimated chance of being late. In each group the blue bar is the average estimate and the red bar is the share that really paid late. Where the two bars are about the same height, the estimate can be taken at face value.",
+      "business_meaning": "Higher-risk groups really do pay late more often. Some groups are off: the widest gap is in the 40-50% group, where the model estimated 45% and 38% were late. Treat each chance as a guide to rank and group invoices, not as a promise about any single invoice."
+    },
+    {
+      "file": "invoice_set_fairness.png",
+      "title": "5 of 7 customer groups get too many false alarms and are always sent to a person for review",
+      "how_to_read": "Each bar is a group of customers. The bar shows how often an invoice paid on time is wrongly flagged as late in that group, compared with all invoices (1.0 means the same as everyone). A group is marked for review only when its false alarms are more than 1.25 times the overall rate and it is flagged more than 1.25 times as often as it really pays late. Purple bars are marked for review.",
+      "business_meaning": "Every invoice is still scored. Invoices in the marked groups (Payment history: limited, Business unit U002, Business unit U013, Business unit CA02 (Canada), Payment history: none on record) that are flagged Likely late are always sent to a person to review, never chased. This checks only the groups listed; it does not prove the model is fair in every way, and a person still approves every message."
+    }
+  ],
+  "ibm_set": [
+    {
+      "file": "ibm_set_drivers.png",
+      "title": "The biggest push toward late payment is \"Typical days paid after the due date\"; the biggest push toward on time is \"No dispute reason in notes\"",
+      "how_to_read": "Each bar is one thing the model looks at. A bar to the right (red) makes late payment more likely; a bar to the left (green) makes it less likely. The longer the bar, the bigger the push for a typical difference between invoices. Bars show direction and rough size, not exact percentages.",
+      "business_meaning": "These are the facts the estimate leans on, so a collector can see whether the reasons make sense and can explain a flag to a customer or a manager. It shows association in past data, not proof that one thing causes late payment. Synthetic notes, anchored to real dispute events; the gain from notes is an upper bound."
+    },
+    {
+      "file": "ibm_set_gains.png",
+      "title": "Working the riskiest 20% of invoices reaches 43 of the 115 late ones (37%)",
+      "how_to_read": "Test invoices (invoices still unpaid ten days before their due date, invoice date July 2013 onward) are ordered from highest to lowest estimated risk. Move right along the bottom to see how many invoices the team has worked; the blue line shows what share of all late invoices that work reaches. The dashed line is what random order would give. The purple dot marks the riskiest 20%.",
+      "business_meaning": "If the team can only chase a fifth of the invoices, working them in this order reaches about 37% of the late ones, against about 20% in random order. This is measured on invoices the model never saw during building, but the notes it reads are synthetic, so treat the result as a best case, not a forecast. Synthetic notes, anchored to real dispute events; the gain from notes is an upper bound."
+    },
+    {
+      "file": "ibm_set_confusion.png",
+      "title": "At the saved alert line the model flags 27 invoices and 21 of them are really late (78%); it catches 18% of all late invoices",
+      "how_to_read": "All 320 test invoices fall into one of four boxes. The top row holds invoices that were really paid late, the bottom row those paid on time. The left column holds invoices the model flagged as likely late at the alert line saved before testing; the right column holds the rest. Green and grey boxes are right calls; amber and red are mistakes.",
+      "business_meaning": "Of the invoices the model flags, 78% are really late, so about 8 in 10 flags are worth the effort. The model also misses 94 late invoices that it did not flag. A person decides what to do with every flag; the flags are a guide for where to look first. Synthetic notes, anchored to real dispute events; the gain from notes is an upper bound."
+    },
+    {
+      "file": "ibm_set_calibration.png",
+      "title": "Estimated risk is close to the real late rate overall (37.4% estimated, 35.9% actual)",
+      "how_to_read": "Test invoices are sorted into groups by the model's estimated chance of being late. In each group the blue bar is the average estimate and the red bar is the share that really paid late. Where the two bars are about the same height, the estimate can be taken at face value.",
+      "business_meaning": "Higher-risk groups really do pay late more often. Some groups are off: the widest gap is in the 90-100% group, where the model estimated 94% and 78% were late. Treat each chance as a guide to rank and group invoices, not as a promise about any single invoice. Synthetic notes, anchored to real dispute events; the gain from notes is an upper bound."
+    },
+    {
+      "file": "ibm_set_fairness.png",
+      "title": "All 5 countries pass the fairness check; payment history could not be compared (every test invoice has enough history)",
+      "how_to_read": "Each bar is a group of customers. The bar shows how often an invoice paid on time is wrongly flagged as late in that group, compared with all invoices (1.0 means the same as everyone). A group is marked for review only when its false alarms are more than 1.25 times the overall rate and it is flagged more than 1.25 times as often as it really pays late. Purple bars are marked for review. All test invoices in this set have an established payment history, so that check has only one group and cannot compare anything.",
+      "business_meaning": "No group needs extra review at the saved alert line, so flags can be used the same way across these groups. This checks only the groups listed; it does not prove the model is fair in every way, and a person still approves every message. Synthetic notes, anchored to real dispute events; the gain from notes is an upper bound."
+    },
+    {
+      "file": "ibm_before_after.png",
+      "title": "Adding notes lifts the ranking score from 0.75 to 0.79, and late invoices caught from 40 to 43 of 115",
+      "how_to_read": "Both checks score the same 320 test invoices. Grey bars are the invoice-day check, which uses payment history only; blue bars are the 10-day check, which also reads the notes logged by then. Left: the ranking score, which measures how well the model puts late invoices above on-time ones. Right: how many of the late invoices sit in the riskiest 20%. The text under the chart says how sure we can be.",
+      "business_meaning": "Notes help rank invoices better: the ranking score gain of 3.7 points is reliable on this sample. The extra 3 late invoices caught could be luck, because that range includes zero. The notes are synthetic and read by a near-perfect reader, so real notes would likely give less; treat this as the best case. Synthetic notes, anchored to real dispute events; the gain from notes is an upper bound."
+    }
+  ]
+}

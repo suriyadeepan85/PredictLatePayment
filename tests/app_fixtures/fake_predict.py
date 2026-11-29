@@ -13,15 +13,16 @@ IS_TEST_DOUBLE = True
 CALLS: list[tuple[str, int]] = []
 
 PROBS = {"1001": 0.20, "1002": 0.50, "1003": 0.30, "1004": 0.15,
-         "1005": 0.10, "1006": 0.06, "1007": 0.02, "1008": 0.05}
+         "1005": 0.10, "1006": 0.06, "1007": 0.02, "1008": 0.05, "1009": 0.40}
 
 REASONS_1002 = [
-    {"group": "Payment history", "text": "Paid late on 4 of the last 5 invoices"},
-    {"group": "Payment history", "text": "Average 9 days late over the last year"},
-    {"group": "This invoice", "text": "Invoice amount is unusually large for this customer"},
-    {"group": "This invoice", "text": "Short payment terms"},
+    {"group": "Payment history", "text": "Paid late on 4 of the last 5 invoices", "contribution": 0.9},
+    {"group": "Payment history", "text": "Average 9 days late over the last year", "contribution": 0.5},
+    {"group": "This invoice", "text": "Invoice amount is unusually large for this customer",
+     "contribution": 0.3},
+    {"group": "This invoice", "text": "Short payment terms", "contribution": 0.1},
 ]
-REASONS_OTHER = [{"group": "Payment history", "text": "Paid late recently"}]
+REASONS_OTHER = [{"group": "Payment history", "text": "Paid late recently", "contribution": 0.2}]
 
 
 # Stage 2 (T-019). Fixture thresholds for model_a and model_b: medium 0.3, high 0.5.

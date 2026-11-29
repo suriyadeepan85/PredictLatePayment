@@ -13,6 +13,8 @@ import hashlib
 import importlib
 import json
 import os
+import re
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 import pandas as pd
@@ -32,7 +34,7 @@ TAG_WHATIF = "What-if (hypothetical)"
 TAG_CAD = "CAD converted"
 MASKED_LINE = "All data is public or synthetic; customer names are masked."
 # Contract section 6 rule 8 (review T-022 M1): shown in view above every Stage 2 result.
-STAGE2_SYNTHETIC = ("Stage 2 figures use synthetic notes anchored to real dispute events; "
+STAGE2_SYNTHETIC = ("10-day check figures use synthetic notes anchored to real dispute events; "
                     "the gain is an upper bound.")
 
 LABELS = {"high": "Likely late", "medium": "Watch", "low": "Likely on time"}
@@ -239,6 +241,9 @@ def load_app_data(data_dir: str) -> dict:
         "cad_to_usd": rate,
         "warnings": warnings,
         "stage1_rows_sha256": file_sha256(d / "stage1_rows.parquet"),
+        "stage2_rows_sha256": file_sha256(d / "stage2_rows.parquet"),
+        "charts": load_charts(d),
+        "data_dir": str(d),
     }
 
 
@@ -368,13 +373,14 @@ def stage1_table(view: pd.DataFrame, scores: pd.DataFrame, demo_date: dt.date,
     return df.drop(columns="_order").reset_index(drop=True)
 
 
-def summary(df: pd.DataFrame) -> dict:
-    """Counts and totals per band (display arithmetic on the shown table)."""
+def summary(df: pd.DataFrame, value_col: str = "amount_usd") -> dict:
+    """Counts and totals per band (display arithmetic on the shown table). ``value_col`` is
+    the USD amount for the invoice set and the plain amount for the IBM set (A-010)."""
     out = {}
     for b in ("high", "medium", "low"):
         part = df[df["band"] == b]
-        out[b] = {"count": int(len(part)), "value": float(part["amount_usd"].sum())}
-    out["total_value"] = float(df["amount_usd"].sum())
+        out[b] = {"count": int(len(part)), "value": float(part[value_col].sum())}
+    out["total_value"] = float(df[value_col].sum())
     out["total_exposure"] = float(df["exposure"].sum())
     out["follow_up"] = out["high"]["count"]
     high_exp = float(df.loc[df["band"] == "high", "exposure"].sum())
@@ -392,23 +398,6 @@ def money(x: float) -> str:
 
 def amount_text(amount: float, cad: bool) -> str:
     return f"{money(amount)} ({TAG_CAD})" if cad else money(amount)
-
-
-def display_table(df: pd.DataFrame) -> pd.DataFrame:
-    """Table columns in spec order (3.3)."""
-    return pd.DataFrame({
-        "Customer": df["customer"],
-        "Invoice ID": df["invoice_id"],
-        "Posting date": df["posting_date"],
-        "Due date": df["due_date"],
-        "Days until due / overdue": df["due_text"],
-        "Amount (USD)": [amount_text(a, c) for a, c in zip(df["amount_usd"], df["cad_converted"])],
-        "Probability": df["probability"].round(3),
-        EXPOSURE_COL: df["exposure"].round(2),
-        "Label": df["label"],
-        "Action": df["action"],
-        "Dispute status": df["dispute"],
-    })
 
 
 def capacity_mask(n_rows: int, capacity: int) -> list[bool]:
@@ -443,10 +432,383 @@ def session_scores(ss, data: dict) -> dict:
     return ss["stage1_scores"]
 
 
-def current_stage1_table(ss, data: dict) -> pd.DataFrame:
-    """The Stage 1 table for this session's demo date and cut-offs."""
-    sc = session_scores(ss, data)
+# ================================================================ first UX cut (spec 11, D-149)
+
+# ---------------------------------------------------------------- wording (verbatim from 11)
+
+DATASET_NAMES = {"invoice_set": "Invoice-day check: the invoice set",
+                 "ibm_set": "10-day check: the IBM set"}
+SET_NAMES = {"invoice_set": SET1, "ibm_set": SET2}
+SHOWING = {k: f"Showing: {v}" for k, v in SET_NAMES.items()}
+CHECK_NAMES = {"invoice_set": "Invoice-day check", "ibm_set": "10-day check"}
+TIMELINE = ["Invoice created", "Invoice-day check", "10 days before due: 10-day check",
+            "Due date", "Paid or late"]
+STORY = "Imagine the model went live today. Tonight's batch is waiting."
+REPLAY_BANNER = {
+    "invoice_set": ("Demo replay: each open invoice is shown as if it was created today. Its due "
+                    "date moves by the same number of days, so its payment terms don't change. "
+                    "The model's inputs come from the invoice's real dates, so the scores are "
+                    "exactly what they were on the real date."),
+    "ibm_set": ("Demo replay: each invoice is shown as if its 10-day check is today. Its invoice "
+                "date, due date and notes move by the same number of days. The scores are exactly "
+                "what they were on the real dates."),
+}
+NOT_SCORED = "Not scored yet"
+RUN_BUTTON = "Run today's batch"
+DUE_ON_RECEIPT = "Due on receipt: no time for early action"
+DUE_ON_RECEIPT_REASON = "payment terms of zero days leave no time for early action"
+NA_TITLE = "Not applicable for this dataset"
+NA_REASONS = {
+    "no_notes": "No customer notes in this data, so no 10-day check.",
+    "no_usd": "The IBM set states no currency, so amounts are not converted to USD.",
+}
+ORIGINAL_DATES = "Original dates (for reviewers)"
+TECH_DETAILS = "Technical details for reviewers"
+CHANCE_HELP = ("The model's estimate of the chance this invoice is paid more than 3 days after "
+               "its due date. An estimate, not a guarantee.")
+EXPOSURE_HELP = "Amount × chance of late payment: an expected amount, not a loss."
+MODEL_NAMES = {"stage1": "Invoice-day check (logistic regression)",
+               "model_a": "Invoice-day check, history only (logistic regression)",
+               "model_b": "10-day check, history plus notes (logistic regression)"}
+COLOURS[DUE_ON_RECEIPT] = "#6B7280"
+
+# ---------------------------------------------------------------- plain words (11.8)
+# Raw field names never reach the screen; the test list below is checked on every page.
+PLAIN_NAMES = {
+    "customer_label": "customer", "customer_key": "customer", "invoice_id": "invoice number",
+    "posting_date": "posting date", "invoice_date": "invoice date", "due_date": "due date",
+    "stage2_date": "10-day check date", "business_code": "business unit",
+    "hist_group": "payment history available", "hist_n_paid": "earlier paid invoices",
+    "country_code": "country", "log_amount": "invoice amount", "terms_days": "payment terms (days)",
+    "payment_terms": "payment terms", "hist_late_share": "share of past invoices paid late",
+    "hist_avg_days_late": "average days paid late", "hist_days_since_last_late":
+    "days since the last late payment", "hist_std_days_late": "how much lateness varies",
+    "hist_last_late": "last invoice paid late", "paperless": "paperless billing",
+}
+RAW_COLUMNS = tuple(PLAIN_NAMES) + ("name_customer", "cust_number", "clear_date", "days_late",
+                                    "set == 'test'")
+HISTORY_WORDS = {"enough": "enough payment history", "limited": "limited payment history",
+                 "none": "no payment history on record"}
+_RAW_PATTERN = re.compile(r"\b(business_code|hist_group|country_code)\s+(\S+)")
+
+
+def plain(text) -> str:
+    """Replace raw field names in file text (integrity notes, limitations) with plain words,
+    e.g. "hist_group none" -> "payment history: none"."""
+    t = str(text)
+
+    def group(m):
+        name = {"business_code": "business unit", "hist_group": "payment history",
+                "country_code": "country"}[m.group(1)]
+        return f"{name}: {m.group(2)}" if m.group(1) == "hist_group" else f"{name} {m.group(2)}"
+    t = _RAW_PATTERN.sub(group, t)
+    t = t.replace("set == 'test'", "test set")
+    for raw in sorted(PLAIN_NAMES, key=len, reverse=True):
+        t = re.sub(rf"\b{re.escape(raw)}\b", PLAIN_NAMES[raw], t)
+    return t
+
+
+def history_words(value) -> str:
+    return HISTORY_WORDS.get(str(value), f"payment history: {value}")
+
+
+def about_in_10(p: float) -> str:
+    """"about 7 in 10" for 0.72 (11.8)."""
+    p = float(p)
+    if p < 0.05:
+        return "less than 1 in 10"
+    if p >= 0.95:
+        return "more than 9 in 10"
+    return f"about {int(Decimal(str(p * 10)).quantize(Decimal('1'), rounding=ROUND_HALF_UP))} in 10"
+
+
+def chance_text(p) -> str:
+    """"72%, about 7 in 10"; "not available" when there is no score."""
+    if p is None or (isinstance(p, float) and p != p):
+        return DISPUTE_NA
+    p = float(p)
+    pc = "under 1%" if p < 0.005 else f"{int(Decimal(str(p * 100)).quantize(Decimal('1'), rounding=ROUND_HALF_UP))}%"
+    return f"{pc}, {about_in_10(p)}"
+
+
+# ---------------------------------------------------------------- charts (11.6)
+
+def load_charts(d: Path) -> dict | None:
+    """charts.json written by precompute next to the PNGs (T-029); None when absent."""
+    p = Path(d) / "charts" / "charts.json"
+    return _read_json(p) if p.exists() else None
+
+
+def chart_path(data: dict, file: str) -> Path:
+    return Path(data.get("data_dir") or S.app_data_dir()) / "charts" / Path(file).name
+
+
+# ---------------------------------------------------------------- replay (11.2): display only
+
+_ISO_DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
+
+
+def shift_iso_dates(text: str, days: int) -> str:
+    """Move every YYYY-MM-DD date in a note's text by the invoice's replay shift."""
+    def mv(m):
+        try:
+            return (dt.date.fromisoformat(m.group(1)) + dt.timedelta(days=days)).isoformat()
+        except ValueError:
+            return m.group(1)
+    return _ISO_DATE.sub(mv, str(text))
+
+
+def shift_notes(notes: list | None, days: int) -> list:
+    """Copies of the notes with their dates (and dates in their text) moved by ``days``."""
+    out = []
+    for n in notes or []:
+        m = dict(n)
+        if m.get("note_date"):
+            m["note_date"] = (dt.date.fromisoformat(str(m["note_date"])[:10])
+                              + dt.timedelta(days=days)).isoformat()
+        m["note_text"] = shift_iso_dates(m.get("note_text", ""), days)
+        out.append(m)
+    return out
+
+
+def _due_on_receipt(df: pd.DataFrame, start_col: str) -> None:
+    """Zero-day terms (11.2): own label, action monitor, never a draft; kept in all counts."""
+    dor = pd.Series([a == b for a, b in zip(df[start_col], df["due_date"])], index=df.index)
+    df["due_on_receipt"] = dor
+    df.loc[dor, "label"] = DUE_ON_RECEIPT
+    df.loc[dor, "action"] = ACTION_MONITOR
+    df.loc[dor, "action_meaning"] = MEANINGS[ACTION_MONITOR]
+    df.loc[dor, "action_reason"] = DUE_ON_RECEIPT_REASON
+
+
+def invoice_set_table(view: pd.DataFrame, scores: pd.DataFrame, today: dt.date, medium: float,
+                      high: float, rate: float, fairness_groups: dict | None) -> pd.DataFrame:
+    """Every open invoice of the invoice set, scored and shown as created today. Scores come
+    from the real rows; the shift only moves the dates on screen."""
+    df = stage1_table(view, scores, dt.date.max, medium, high, rate, fairness_groups)
+    df["shift_days"] = [(today - d).days for d in df["posting_date"]]
+    df["shown_posting"] = today
+    df["shown_due"] = [d + dt.timedelta(days=s) for d, s in zip(df["due_date"], df["shift_days"])]
+    df["due_text"] = [due_text(d, today) for d in df["shown_due"]]
+    _due_on_receipt(df, "posting_date")
+    df["chance"] = [chance_text(p) for p in df["probability"]]
+    return df
+
+
+def ibm_table(rows: pd.DataFrame, a_probs: dict, b_probs: dict | None, today: dt.date,
+              medium: float, high: float, thresholds: dict, fairness: dict) -> pd.DataFrame:
+    """The IBM set's test-period invoices with their 10-day check today. The invoice-day score
+    (Model A, its saved cut-offs) is the earlier result; today's score is Model B, banded with
+    the session's cut-offs. Without Model B, the invoice-day score sets the band."""
+    df = rows.copy()
+    df["invoice_id"] = df["invoice_id"].astype(str)
+    df["customer"] = df["customer_label"]
+    for c in ("invoice_date", "due_date", "stage2_date"):
+        df[c] = pd.to_datetime(df[c]).dt.date
+    df["shift_days"] = [(today - d).days for d in df["stage2_date"]]
+    df["shown_invoice"] = [d + dt.timedelta(days=s) for d, s in zip(df["invoice_date"], df["shift_days"])]
+    df["shown_due"] = [d + dt.timedelta(days=s) for d, s in zip(df["due_date"], df["shift_days"])]
+    df["shown_check"] = today
+    df["days_ago"] = [(c - i).days for c, i in zip(df["stage2_date"], df["invoice_date"])]
+    df["due_text"] = [due_text(d, today) for d in df["shown_due"]]
+    a_med, a_high = stage2_defaults(thresholds, "model_a")
+    a_groups = (fairness.get("model_a") or {}).get("groups")
+    b_groups = (fairness.get("model_b") or {}).get("groups")
+    df["prob_a"] = [float(a_probs[i]) for i in df["invoice_id"]]
+    df["band_a"] = [band_of(p, a_med, a_high) for p in df["prob_a"]]
+    df["prob_b"] = [float(b_probs[i]) for i in df["invoice_id"]] if b_probs else float("nan")
+    df["probability"] = df["prob_b"] if b_probs else df["prob_a"]
+    df["band"] = ([band_of(p, medium, high) for p in df["prob_b"]] if b_probs else df["band_a"])
+    groups = b_groups if b_probs else a_groups
+    acts = [action_for(b, {"country_code": r["country_code"], "hist_group": r["hist_group"]}, groups)
+            for b, (_, r) in zip(df["band"], df.iterrows())]
+    df["label"] = df["band"].map(LABELS)
+    df["action"] = [a["action"] for a in acts]
+    df["action_meaning"] = [a["meaning"] for a in acts]
+    df["action_reason"] = [a["reason"] for a in acts]
+    df["amount_value"] = df["amount"].astype(float)
+    df["exposure"] = df["amount_value"] * df["probability"]
+    df["move"] = [band_move(a, b) if b_probs else DISPUTE_NA for a, b in zip(df["band_a"], df["band"])]
+    _due_on_receipt(df, "invoice_date")
+    df["chance_a"] = [chance_text(p) for p in df["prob_a"]]
+    df["chance"] = [chance_text(p) for p in df["prob_b"]] if b_probs else DISPUTE_NA
+    df["_order"] = df["band"].map(BAND_ORDER)
+    df = df.sort_values(["_order", "exposure"], ascending=[True, False], kind="stable")
+    return df.drop(columns="_order").reset_index(drop=True)
+
+
+MOVES = ("Moved up a band", "Moved down a band", "Same band")
+
+
+def band_move(before: str, after: str) -> str:
+    """Up means riskier (towards Likely late)."""
+    if BAND_ORDER[after] < BAND_ORDER[before]:
+        return MOVES[0]
+    if BAND_ORDER[after] > BAND_ORDER[before]:
+        return MOVES[1]
+    return MOVES[2]
+
+
+def move_counts(df: pd.DataFrame) -> dict:
+    return {m: int((df["move"] == m).sum()) for m in MOVES}
+
+
+def before_after_counts(df: pd.DataFrame) -> pd.DataFrame:
+    """Band counts on the invoice day (history only) against today (history plus notes)."""
+    return pd.DataFrame({
+        "Label": [LABELS[b] for b in ("high", "medium", "low")],
+        "Invoice-day check (before notes)": [int((df["band_a"] == b).sum()) for b in ("high", "medium", "low")],
+        "10-day check today (with notes)": [int((df["band"] == b).sum()) for b in ("high", "medium", "low")],
+    })
+
+
+# ---------------------------------------------------------------- screen tables (11.4)
+
+def display_table(df: pd.DataFrame) -> pd.DataFrame:
+    """Invoice-set table in spec order (3.3), with replay dates and plain chances."""
+    return pd.DataFrame({
+        "Customer": df["customer"],
+        "Invoice ID": df["invoice_id"],
+        "Posting date": df["shown_posting"] if "shown_posting" in df else df["posting_date"],
+        "Due date": df["shown_due"] if "shown_due" in df else df["due_date"],
+        "Days until due / overdue": df["due_text"],
+        "Amount (USD)": [amount_text(a, c) for a, c in zip(df["amount_usd"], df["cad_converted"])],
+        "Chance of late payment": df["chance"] if "chance" in df else [chance_text(p) for p in df["probability"]],
+        EXPOSURE_COL: df["exposure"].round(2),
+        "Label": df["label"],
+        "Action": df["action"],
+        "Dispute status": df["dispute"],
+    })
+
+
+def ibm_display_table(df: pd.DataFrame) -> pd.DataFrame:
+    return pd.DataFrame({
+        "Customer": df["customer"],
+        "Invoice ID": df["invoice_id"],
+        "Invoice date": df["shown_invoice"],
+        "10-day check": df["shown_check"],
+        "Due date": df["shown_due"],
+        "Days until due": df["due_text"],
+        f"Amount ({CURRENCY_NOT_STATED})": [money(a) for a in df["amount_value"]],
+        "Invoice-day chance": df["chance_a"],
+        "Today's chance": df["chance"],
+        "Change": df["move"],
+        EXPOSURE_COL: df["exposure"].round(2),
+        "Label": df["label"],
+        "Action": df["action"],
+    })
+
+
+def not_scored_table(ds: str, view: pd.DataFrame, today: dt.date) -> pd.DataFrame:
+    """Before the run: the invoices waiting, with replay dates and "Not scored yet"."""
+    if ds == "invoice_set":
+        shift = [(today - d).days for d in view["posting_date"]]
+        return pd.DataFrame({
+            "Customer": view["customer"].tolist(), "Invoice ID": view["invoice_id"].tolist(),
+            "Posting date": [today] * len(view),
+            "Due date": [d + dt.timedelta(days=s) for d, s in zip(view["due_date"], shift)],
+            "Status": NOT_SCORED})
+    s2 = pd.to_datetime(view["stage2_date"]).dt.date
+    shift = [(today - d).days for d in s2]
+    return pd.DataFrame({
+        "Customer": view["customer_label"].tolist(), "Invoice ID": view["invoice_id"].astype(str).tolist(),
+        "10-day check": [today] * len(view),
+        "Due date": [d + dt.timedelta(days=s) for d, s in
+                     zip(pd.to_datetime(view["due_date"]).dt.date, shift)],
+        "Status": NOT_SCORED})
+
+
+def reasons_frame(reasons: list | None) -> pd.DataFrame:
+    """Rows for the "Why this invoice" chart: the score's own reasons and contributions
+    (display of model output, not a metric). Reasons without a contribution are skipped."""
+    rows = [{"Reason": r.get("text", ""), "Group": r.get("group", ""),
+             "Push": float(r["contribution"])}
+            for r in reasons or [] if r.get("contribution") is not None]
+    return pd.DataFrame(rows, columns=["Reason", "Group", "Push"])
+
+
+# ---------------------------------------------------------------- dataset helpers
+
+def dataset_defaults(thresholds: dict, ds: str) -> tuple[float, float]:
+    """Default (medium, high) cut-offs of the model that sets today's bands."""
+    return stage1_defaults(thresholds) if ds == "invoice_set" else stage2_defaults(thresholds, "model_b")
+
+
+def ibm_rows(data: dict) -> pd.DataFrame:
+    """The 320 test-period invoices of the IBM set (D-137)."""
+    rows = data.get("stage2_rows")
+    if rows is None or not len(rows):
+        return pd.DataFrame()
+    return stage2_test_rows(rows, data.get("manifest"))
+
+
+def ibm_scores_now(rows: pd.DataFrame, notes) -> dict:
+    """Model A (invoice-day score) and Model B (today's score, with the masked notes) for the
+    test-period invoices, through score(...). Model B is None when the notes are missing."""
+    mod = predict_module()
+    a = mod.score("model_a", rows)
+    out = {"a": {str(i): {"probability": float(p), "reasons": r}
+                 for i, p, r in zip(a["invoice_id"], a["probability"], a["reasons"])},
+           "b": None, "scored_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M")}
+    if notes is not None:
+        b = mod.score("model_b", rows, notes)
+        out["b"] = {str(i): {"probability": float(p), "reasons": r, "signals": s, "notes": n}
+                    for i, p, r, s, n in zip(b["invoice_id"], b["probability"], b["reasons"],
+                                              b["signals"], b["notes"])}
+    return out
+
+
+def session_ibm_scores(ss, data: dict) -> dict:
+    """IBM-set scores, fixed for the session. Notes come from the start-up check; a refused
+    file leaves Model B out and records the error type."""
+    if "ibm_scores" not in ss:
+        notes, err = None, None
+        try:
+            loader = data.get("load_notes")
+            if loader is None:
+                raise AppDataError("no notes loader")
+            notes = loader()
+        except Exception as exc:          # shown as the error type only
+            err = type(exc).__name__
+        scorer = data.get("ibm_scorer") or ibm_scores_now
+        res = dict(scorer(ibm_rows(data), notes))
+        res["notes_error"] = err
+        ss["ibm_scores"] = res
+    return ss["ibm_scores"]
+
+
+def current_table(ss, data: dict) -> pd.DataFrame:
+    """Today's table for the locked dataset and this session's cut-offs (after the run)."""
     cut = ss["cutoffs"]
-    groups = (data["fairness"].get("stage1") or {}).get("groups")
-    return stage1_table(data["stage1_view"], sc["scores"], ss["stage1_date"], cut["medium"],
-                        cut["high"], data["cad_to_usd"], groups)
+    if ss["dataset"] == "invoice_set":
+        sc = session_scores(ss, data)
+        groups = (data["fairness"].get("stage1") or {}).get("groups")
+        return invoice_set_table(data["stage1_view"], sc["scores"], ss["today"], cut["medium"],
+                                 cut["high"], data["cad_to_usd"], groups)
+    sc = session_ibm_scores(ss, data)
+    a = {k: v["probability"] for k, v in sc["a"].items()}
+    b = {k: v["probability"] for k, v in sc["b"].items()} if sc.get("b") else None
+    return ibm_table(ibm_rows(data), a, b, ss["today"], cut["medium"], cut["high"],
+                     data["thresholds"], data["fairness"])
+
+
+# ---------------------------------------------------------------- shared screen parts
+
+def na_box(reason: str) -> None:
+    """Grey "Not applicable for this dataset" box with its reason (11.1)."""
+    import streamlit as st
+    st.markdown(f'<div style="background:#F3F4F6;border:1px solid #D1D5DB;border-radius:6px;'
+                f'padding:0.6rem 0.9rem;color:#374151"><b>{NA_TITLE}</b><br>{reason}</div>',
+                unsafe_allow_html=True)
+
+
+def dataset_banner(ds: str) -> None:
+    import streamlit as st
+    st.info(SHOWING[ds])
+
+
+def timeline_md(ds: str) -> str:
+    """invoice created -> invoice-day check -> 10-day check -> due date -> paid or late, with
+    the locked dataset's check in bold."""
+    mark = {"invoice_set": 1, "ibm_set": 2}[ds]
+    return " → ".join(f"**{s}**" if i == mark else s for i, s in enumerate(TIMELINE))
