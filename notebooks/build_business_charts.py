@@ -301,7 +301,11 @@ for ds, k in DS.items():
     if nrev:
         title = f"{nrev} of {len(d)} customer groups get too many false alarms and are always sent to a person for review"
     else:
-        title = f"No group is flagged unfairly often: all {len(d)} groups pass the fairness check"
+        n_hist = int(d["label"].str.startswith("Payment history").sum())
+        if n_hist == 1:   # a single history group cannot be compared with anything, so it is not a passing group
+            title = f"All {len(d) - n_hist} countries pass the fairness check; payment history could not be compared (every test invoice has enough history)"
+        else:
+            title = f"No group is flagged unfairly often: all {len(d)} groups pass the fairness check"
     save(fig, f"{ds}_fairness.png", title)
     nm_rev = ", ".join(d.loc[d["check"] == "REVIEW", "label"].tolist())
     hist_note = ""

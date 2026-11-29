@@ -63,7 +63,14 @@ def test_title_numbers_match_metrics(ds):
     t = _title(ds, "fairness")
     groups = [g for tab in MET["fairness"][APP_MODEL[ds]]["groups"].values() for k, g in tab.items() if k != "ALL"]
     review = sum(g["check"] == "REVIEW" for g in groups)
-    assert (f"{review} of {len(groups)} customer groups" in t) if review else (f"all {len(groups)} groups pass" in t)
+    tabs = MET["fairness"][APP_MODEL[ds]]["groups"]
+    hist = [k for k in tabs.get("hist_group", {}) if k != "ALL"]
+    if review:
+        assert f"{review} of {len(groups)} customer groups" in t
+    elif len(hist) == 1:   # a single history group cannot be compared, so only countries are counted as passing
+        assert f"All {len(groups) - len(hist)} countries pass" in t
+    else:
+        assert f"all {len(groups)} groups pass" in t
 
 
 def test_before_after_title_and_statement_match_metrics():

@@ -58,7 +58,7 @@
     },
     {
       "file": "ibm_set_fairness.png",
-      "title": "No group is flagged unfairly often: all 6 groups pass the fairness check",
+      "title": "All 5 countries pass the fairness check; payment history could not be compared (every test invoice has enough history)",
       "how_to_read": "Each bar is a group of customers. The bar shows how often an invoice paid on time is wrongly flagged as late in that group, compared with all invoices (1.0 means the same as everyone). A group is marked for review only when its false alarms are more than 1.25 times the overall rate and it is flagged more than 1.25 times as often as it really pays late. Purple bars are marked for review. All test invoices in this set have an established payment history, so that check has only one group and cannot compare anything.",
       "business_meaning": "No group needs extra review at the saved alert line, so flags can be used the same way across these groups. This checks only the groups listed; it does not prove the model is fair in every way, and a person still approves every message."
     },
