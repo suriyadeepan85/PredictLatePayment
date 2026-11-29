@@ -110,12 +110,12 @@ def test_score_reads_bundle_from_model_dir(setup, tmp_path, monkeypatch):
     np.testing.assert_allclose(a, P.score("stage1", rows, bundle=b)["probability"].to_numpy())
 
 
-def test_score_rejects_unknown_model_and_model_b_is_a_stage2_hook(setup):
+def test_score_rejects_unknown_model_and_model_b_needs_notes(setup):
     b, rows = setup
     with pytest.raises(ValueError):
         P.score("xgboost", rows, bundle=b)
-    with pytest.raises(NotImplementedError):
-        P.score("model_b", rows, notes=pd.DataFrame())
+    with pytest.raises(ValueError, match="notes"):
+        P.score("model_b", rows, bundle=b)
     with pytest.raises(ValueError):
         P.score("stage1", rows.drop(columns=["hist_late_share"]), bundle=b)
 
@@ -142,3 +142,10 @@ def test_load_notes_guards(tmp_path):
         P.load_notes(other, sha)
     with pytest.raises(ValueError, match="SHA-256"):
         P.load_notes(good, "0" * 64)
+    assert P.load_notes(good, sha).attrs["sha256"] == sha
+
+
+def test_customer_key_is_one_way_and_stable():
+    k = P.customer_key("6708-DPYTF")
+    assert k == P.customer_key("6708-DPYTF") and len(k) == 16 and "6708" not in k
+    assert k != P.customer_key("6708-DPYTG")

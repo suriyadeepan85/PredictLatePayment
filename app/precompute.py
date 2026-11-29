@@ -8,9 +8,13 @@ it writes no scores. Structure (M4):
 
 Stage 1 part (build step 1a): stage1_rows.parquet, thresholds.json (stage1), fairness.json
 (stage1, plus model_a / model_b when given), metrics.json (when given), manifest.json.
-Stage 2 hooks (build step 3a) are marked "STAGE 2 HOOK".
+Stage 2 part (build step 3a, stage=2): stage2_rows.parquet (D-103 population, Model A inputs),
+thresholds for model_a / model_b, whatif.json, the pinned-notes check (D-125), the N6 and pattern
+checks (4.7), the notes file's SHA-256 in manifest.json, and a live-vs-training score check.
+The raw notes are regenerated in memory only, never written.
 
-Run:  python3 -m app.precompute            (writes app/data/, prints the report)
+Run:  python3 -m app.precompute            (Stage 1 and 2; writes app/data/, prints the report)
+      python3 -m app.precompute --stage 1  (Stage 1 only)
 """
 import argparse
 import datetime as dt
@@ -53,6 +57,48 @@ STAGE1_ALLOWED = [
     "log_amount", "terms_days", "payment_terms", "hist_late_share", "hist_avg_days_late",
     "hist_days_since_last_late", "hist_std_days_late", "hist_last_late",
 ]
+# stage2_rows.parquet (specs/app.md section 2) plus `customer_key`, a one-way join key for the
+# customer-level note signals (predict.customer_key; see reports/T-018_handoff.md, open point 1).
+STAGE2_ALLOWED = [
+    "customer_label", "customer_key", "invoice_id", "amount", "invoice_date", "due_date", "stage2_date",
+    "country_code", "hist_group", "hist_n_paid",
+    # Model A inputs (src.model.train.IBM_INPUTS), history frozen at the invoice date
+    "log_amount", "paperless", "hist_late_share", "hist_avg_days_late", "hist_days_since_last_late",
+    "hist_std_days_late", "hist_last_late",
+]
+NOTES_SEED, NOTES_LATE_SHARE = 42, 0.3       # pinned set: 70% of disputes noted by the Stage 2 day (A-008, D-104)
+NOTES_RULES = "config/masking.yaml"
+STAGE2_FOLD = "4 (last rolling-validation fold, training period; note generation seed 42, 70% noted)"
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+\s*@\s*[A-Za-z0-9.-]+\.[A-Za-z]{2,}|example\.com", re.I)
+PHONE_RE = re.compile(r"\b555[-. ]?\d{2,4}\b|\(?\b\d{3}\)?[-. ]\d{3}[-. ]\d{4}\b|\b\d{3}[-. ]\d{4}\b")
+MATCH_TOL = 1e-6
+# Hand-written from D-112 (notebook 07 section 3, validation folds 2 to 4, logistic regression,
+# 5 note generations) until the Evaluator's test curve exists (R11). Figures, not scores (D-073).
+WHATIF = {
+    "tag": "What-if (hypothetical)",
+    "label": ("Upper bound: the value of knowing early that a dispute was logged, read by a near-perfect "
+              "rules-based reader. Validation on the training period."),
+    "metric": "AUC",
+    "x_axis": "Share of disputes logged by the Stage 2 day",
+    "curve": [
+        {"noted_share": 0.0, "model_b_auc": 0.781, "auc_min": 0.777, "auc_max": 0.784},
+        {"noted_share": 0.2, "model_b_auc": 0.785, "auc_min": 0.782, "auc_max": 0.792},
+        {"noted_share": 0.4, "model_b_auc": 0.800, "auc_min": 0.795, "auc_max": 0.803},
+        {"noted_share": 0.6, "model_b_auc": 0.810, "auc_min": 0.804, "auc_max": 0.815},
+        {"noted_share": 0.7, "model_b_auc": 0.816, "auc_min": 0.809, "auc_max": 0.825},
+        {"noted_share": 0.8, "model_b_auc": 0.826, "auc_min": 0.821, "auc_max": 0.837},
+        {"noted_share": 1.0, "model_b_auc": 0.848, "auc_min": 0.843, "auc_max": 0.852},
+    ],
+    "range_note": "auc_min and auc_max: range over 5 note generations (seeds 42, 7, 123, 2024, 99)",
+    "app_default_noted_share": 0.7,
+    "app_default_source": "A-008",
+    "flat_lines": {"model_a": {"auc": 0.790, "label": "Model A, history only (no notes)"},
+                   "ceiling": {"auc": 0.867, "label": "evaluation-only ceiling model"}},
+    "evaluation": "validation, rolling folds 2 to 4 of the training period (D-111); not the test set",
+    "source": "D-112 (PROPOSED); notebooks/07_stage2_models.ipynb sections 1 and 3; docs/img/stage2_notes_curve.png",
+    "switch_over": "If reports/evaluation/metrics.json holds a Stage 2 curve, show it instead, labelled as the test set (R11)",
+}
+
 FORBIDDEN_EXACT = {"name_customer", "customer_name", "clear_date", "days_late", "late", "disputed", "set",
                    "settled_date", "settleddate", "payment_date", "paid_date", "customer_id", "cust_number"}
 FORBIDDEN_PATTERN = re.compile(r"(clear|settle|payment_date|paid_date|pay_date|name_customer|disput)", re.I)
@@ -75,7 +121,9 @@ def default_paths(root=ROOT):
         "fairness": {"stage1": m / "stage1_fairness.json", "model_a": m / "stage2a_fairness.json",
                      "model_b": m / "stage2_fairness.json"},
         "metrics": m / "validation_metrics.json",
-        # STAGE 2 HOOK: "b": data/raw/ibm_ar.csv, "notes": data/synthetic/notes_masked.csv
+        "b": Path(root) / "data/raw/ibm_ar.csv",
+        "notes": Path(root) / "data/synthetic/notes_masked.csv",
+        "notes_rules": Path(root) / NOTES_RULES,
     }
 
 
@@ -97,8 +145,19 @@ def load_inputs(paths, stage=1):
                 bundles[k] = P.load_bundle(p)
     fairness = {k: (json.load(open(p)) if Path(p).exists() else None) for k, p in paths["fairness"].items()}
     metrics = json.load(open(paths["metrics"])) if Path(paths["metrics"]).exists() else None
-    notes = None   # STAGE 2 HOOK: P.load_notes(...) plus regeneration inputs for the pinned-notes check
-    return {"frames": {"a": a}, "bundles": bundles, "fairness": fairness, "metrics": metrics,
+    frames, notes = {"a": a}, None
+    if stage >= 2:
+        import warnings
+        from src.data.load import load_b
+        from src.data.masking import load_rules
+        frames["b"] = load_b(paths["b"], check_sha=True)            # SHA-256 enforced
+        npath = P.check_notes_path(paths["notes"])                   # refuses notes_raw paths
+        sha = P.file_sha256(npath)
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message="Using the public demo salt")
+            rules = load_rules(str(paths["notes_rules"]))            # the masking used for training
+        notes = {"masked": P.load_notes(npath, sha), "sha256": sha, "path": str(npath), "rules": rules}
+    return {"frames": frames, "bundles": bundles, "fairness": fairness, "metrics": metrics,
             "notes": notes, "hashes": hashes}
 
 
@@ -211,6 +270,62 @@ def check_json_keys(name, obj, path=""):
             check_json_keys(name, v, path)
 
 
+def check_notes_safety(masked, contacts, cfg):
+    """N6 (`leftover_pii` with the regenerated contacts) and a pattern check for emails and phone
+    numbers (4.7, A6). Returns counts; stops if anything is found."""
+    from src.data.masking import leftover_pii
+    text = masked["note_text"].fillna("").astype(str)
+    n6 = len(leftover_pii(masked, contacts, cfg))
+    emails = int(text.str.contains(EMAIL_RE).sum())
+    phones = int(text.str.contains(PHONE_RE).sum())
+    if n6 or emails or phones:
+        raise PrecomputeError(f"notes safety: N6 found {n6} notes with personal data, pattern check found "
+                              f"{emails} emails and {phones} phone numbers; nothing written")
+    return {"N6 personal data left after masking": n6, "email pattern hits": emails, "phone pattern hits": phones}
+
+
+def _as_text(df):
+    """Masked notes as the committed CSV holds them: every column text, dates YYYY-MM-DD, missing ''."""
+    d = df.copy()
+    if "note_date" in d.columns and not pd.api.types.is_string_dtype(d["note_date"]):
+        d["note_date"] = pd.to_datetime(d["note_date"]).dt.strftime("%Y-%m-%d")
+    return d.astype(object).where(d.notna(), "").astype(str).reset_index(drop=True)
+
+
+def regenerate_pinned_notes(b, cfg):
+    """The pinned Model B training notes (D-125), in memory only: generate_notes(seed 42, 70% noted),
+    then mask_notes. Returns (masked, contacts). The raw notes are never written."""
+    from src.data.notes_generate import generate_notes
+    from src.data.masking import mask_notes
+    raw, contacts = generate_notes(b, seed=NOTES_SEED, late_noted_share=NOTES_LATE_SHARE)
+    masked = mask_notes(raw, contacts, cfg)
+    del raw
+    return masked, contacts
+
+
+def check_pinned_notes(committed, regenerated):
+    """Stop unless the committed masked file equals the seed-42 regeneration row for row (A17)."""
+    c, r = _as_text(committed), _as_text(regenerated)
+    if list(c.columns) != list(r.columns):
+        raise PrecomputeError(f"pinned notes: columns {list(c.columns)} differ from the regeneration {list(r.columns)}")
+    if len(c) != len(r):
+        raise PrecomputeError(f"pinned notes: {len(c)} rows in the file, {len(r)} in the seed-42 regeneration")
+    diff = (c != r).any(axis=1)
+    if diff.any():
+        raise PrecomputeError(f"pinned notes: {int(diff.sum())} rows differ from the seed-42 regeneration "
+                              f"(first: row {int(diff.idxmax())}, note {c.loc[diff.idxmax(), 'note_id']})")
+    return {"rows": int(len(c)), "matches_seed42_regeneration": True}
+
+
+def check_reader(masked):
+    """Stop unless extract(masked, reader="rules") equals the default reader's signals (4.7)."""
+    from src.features.notes import extract
+    a, b = extract(masked, reader="rules"), extract(masked)
+    if not a.equals(b):
+        raise PrecomputeError("notes: the rules reader differs from the default reader")
+    return a
+
+
 # ------------------------------------------------------------------ transforms (pure)
 
 def make_labels(a_customers, b_customers=()):
@@ -247,20 +362,77 @@ def stage1_rows(a_feat, labels):
     return r[STAGE1_ALLOWED]
 
 
+def _cut_b():
+    from src.data.load import CUT_B
+    return CUT_B
+
+
+def stage2_frame(b, note_features=None):
+    """IBM set with Model A inputs (and note inputs when given), as notebook 07 built it."""
+    nf = note_features if note_features is not None else pd.DataFrame({"invoice_id": pd.Series(dtype=str)})
+    return T.ibm_frame(b, nf)
+
+
+def stage2_rows(b, labels):
+    """IBM-set invoices in the D-103 population (unpaid on their Stage 2 date), masked label,
+    one-way customer key and Model A inputs. No outcome, no Disputed flag, no set label."""
+    d = T.stage2_population(stage2_frame(b)).copy()
+    d["customer_label"] = [labels[("ibm_set", str(c))] for c in d["customer_id"]]
+    d["customer_key"] = d["customer_id"].astype(str).map(P.customer_key)
+    d = d.sort_values(["stage2_date", "invoice_id"], kind="mergesort").reset_index(drop=True)
+    return d[STAGE2_ALLOWED]
+
+
+def stage2_training_frame(b, masked):
+    """Notebook 07's `build(0.7)` for seed 42: note features from `masked`, D-103 population."""
+    from src.features.notes import extract, aggregate
+    feats = aggregate(masked, extract(masked), b)
+    return T.stage2_population(stage2_frame(b, feats))
+
+
+def stage2_last_fold_scores(train, bundle, label):
+    """Logistic scores on fold 4 of notebook 07's rolling validation (4 folds, training period)."""
+    _, last = T.rolling_validation(train, n_splits=4, kinds=("logistic",), numeric=list(bundle["numeric"]),
+                                   categorical=list(bundle["categorical"]), label=label)
+    return last[f"{label}_logistic"], last
+
+
+def live_vs_training(rows, train_frame, bundles, notes):
+    """Score the Stage 2 rows through the live path (`predict.score`, notes read from the committed
+    file) and compare with each bundle applied to the training-path frame (notebook 07 features).
+    Returns max absolute differences per model; scores are not written."""
+    ref = train_frame.set_index("invoice_id")
+    out = {}
+    for m in ("model_a", "model_b"):
+        live = P.score(m, rows, notes if m == "model_b" else None, bundle=bundles[m]).set_index("invoice_id")["probability"]
+        cols = list(bundles[m]["numeric"]) + list(bundles[m]["categorical"])
+        want = pd.Series(bundles[m]["model"].predict_proba(ref[cols])[:, 1], index=ref.index).reindex(live.index)
+        if want.isna().any():
+            raise PrecomputeError(f"live check: {int(want.isna().sum())} Stage 2 rows not in the training-path frame")
+        out[m] = float((live - want).abs().max())
+    return out
+
+
 def build(frames, bundles, fairness, metrics=None, notes=None, *, hashes=None, run_date=None,
-          stage=1, stage1_scores=None):
+          stage=1, stage1_scores=None, stage2_scores=None):
     """Build the app files from loaded inputs. Pure: no disk access. Raises PrecomputeError.
 
     frames: {"a": load_a output plus `currency`}; bundles: {"stage1": bundle, ...};
     fairness: {"stage1": dict, "model_a": dict|None, "model_b": dict|None}; metrics: dict|None;
     hashes: {bundle key: sha256}; stage1_scores: optional (scores, fold label) to skip retraining.
+    Stage 2 (stage=2): frames["b"] (load_b output), bundles model_a and model_b, fairness for
+    model_a and model_b, notes {"masked", "sha256", "path", "rules"}; stage2_scores: optional
+    {"model_a": scores, "model_b": scores} to skip the fold-4 retraining (tests).
     Returns {file name: DataFrame|dict} plus "_report" (not written).
     """
     check_fairness(fairness)
     if metrics is not None:
         check_metrics(metrics, hashes=hashes)
     if stage >= 2:
-        raise NotImplementedError("STAGE 2 HOOK: stage2_rows, pinned-notes check, N6 and pattern checks, whatif")
+        missing = [k for k in ("model_a", "model_b") if bundles.get(k) is None or fairness.get(k) is None]
+        if missing or frames.get("b") is None or notes is None:
+            raise PrecomputeError(f"stage 2 needs the IBM frame, the notes and the bundles and fairness files "
+                                  f"for model_a and model_b (missing: {missing or 'b or notes'})")
 
     a = frames["a"]
     for bad in [c for c in a.columns if c in ("name_customer", "customer_name")]:
@@ -273,7 +445,7 @@ def build(frames, bundles, fairness, metrics=None, notes=None, *, hashes=None, r
         raise PrecomputeError(f"stage1 bundle inputs outside the allow-list: {sorted(set(inputs) - set(STAGE1_ALLOWED))}")
 
     a_feat = T.stage1_frame(a)
-    labels = make_labels(a["customer_id"])
+    labels = make_labels(a["customer_id"], frames["b"]["customer_id"] if stage >= 2 else ())
     rows = stage1_rows(a_feat, labels)
     check_frame("stage1_rows.parquet", rows, STAGE1_ALLOWED)
     if rows.empty:
@@ -288,7 +460,7 @@ def build(frames, bundles, fairness, metrics=None, notes=None, *, hashes=None, r
         scores, fold = stage1_scores
         n_fold, late_fold = len(scores), None
     thresholds = {"stage1": cutoffs(scores, fold),
-                  "model_a": None, "model_b": None,       # STAGE 2 HOOK
+                  "model_a": None, "model_b": None,       # filled by the Stage 2 part
                   "cad_to_usd": CAD_TO_USD,
                   "cad_to_usd_source": "Approximate 2019 to 2020 average (coordinator, Nov 28, T-007; A-009)"}
 
@@ -298,13 +470,17 @@ def build(frames, bundles, fairness, metrics=None, notes=None, *, hashes=None, r
         "stage": stage,
         "first_replay_posting_date": rows["posting_date"].min().date().isoformat(),
         "bundles_sha256": {FAIRNESS_MODELS[k]: v for k, v in (hashes or {}).items()},
-        "notes_masked_sha256": None,      # STAGE 2 HOOK (D-125)
+        "notes_masked_sha256": None,      # set by the Stage 2 part (D-125)
         "files": ["stage1_rows.parquet", "thresholds.json", "fairness.json"] + (["metrics.json"] if metrics else []),
     }
     files = {"stage1_rows.parquet": rows, "thresholds.json": thresholds, "fairness.json": fair_out,
              "manifest.json": manifest}
     if metrics is not None:
         files["metrics.json"] = metrics
+    stage2_report = None
+    if stage >= 2:
+        stage2_report = _build_stage2(frames["b"], bundles, notes, labels, thresholds, manifest, files,
+                                      metrics, stage2_scores)
     for name, obj in files.items():
         if isinstance(obj, dict):
             check_json_keys(name, obj)
@@ -326,13 +502,99 @@ def build(frames, bundles, fairness, metrics=None, notes=None, *, hashes=None, r
         "fairness_tables": [k for k, v in fair_out.items() if v is not None],
         "metrics_stages": [k for k in METRICS_STAGES if metrics and k in metrics],
     }
+    if stage2_report is not None:
+        files["_report"]["stage2"] = stage2_report
     return files
+
+
+def _build_stage2(b, bundles, notes, labels, thresholds, manifest, files, metrics, stage2_scores):
+    """Stage 2 part of build (step 3a). Adds stage2_rows.parquet and whatif.json to `files`, fills the
+    Stage 2 thresholds and the manifest's notes hash. Pure; raises PrecomputeError."""
+    try:
+        P.check_notes_path(notes["path"])
+    except ValueError as e:
+        raise PrecomputeError(str(e)) from None
+    committed, cfg = notes["masked"], notes["rules"]
+    if not notes.get("sha256"):
+        raise PrecomputeError("notes: SHA-256 of the committed file is required (manifest.json)")
+    for bad in [c for c in b.columns if c in ("name_customer", "customer_name")]:
+        b = b.drop(columns=bad)
+    bA, bB = bundles["model_a"], bundles["model_b"]
+    a_inputs = list(bA["numeric"]) + list(bA["categorical"])
+    if not set(a_inputs) <= set(STAGE2_ALLOWED):
+        raise PrecomputeError(f"model_a inputs outside the stage2 allow-list: {sorted(set(a_inputs) - set(STAGE2_ALLOWED))}")
+    if "disputed" in list(bB["numeric"]) + list(bB["categorical"]):
+        raise PrecomputeError("model_b bundle uses the Disputed flag (that is the ceiling model, D-073)")
+
+    # Pinned notes (D-125): regenerate seed 42 in memory, mask, compare row for row; reader; N6 and patterns.
+    regen, contacts = regenerate_pinned_notes(b, cfg)
+    pinned = check_pinned_notes(committed, regen)
+    check_reader(committed)
+    safety = check_notes_safety(committed, contacts, cfg)
+    del contacts
+
+    rows = stage2_rows(b, labels)
+    check_frame("stage2_rows.parquet", rows, STAGE2_ALLOWED)
+    if rows.empty:
+        raise PrecomputeError("stage2_rows: no invoices unpaid on their Stage 2 date")
+    # A5: every row unpaid on its Stage 2 date (checked against the outcome, which is not written).
+    paid = b.set_index("invoice_id")["clear_date"].reindex(rows["invoice_id"]).to_numpy()
+    if not (paid > rows["stage2_date"].to_numpy()).all():
+        raise PrecomputeError("stage2_rows: an invoice paid on or before its Stage 2 date reached the file (D-103)")
+
+    # Training-path frame exactly as notebook 07 (in-memory regenerated notes); live-path check.
+    train_frame = stage2_training_frame(b, regen)
+    match = live_vs_training(rows, train_frame, bundles, committed)
+    bad = {k: v for k, v in match.items() if not v <= MATCH_TOL}
+    if bad:
+        raise PrecomputeError(f"live scores differ from the training path by more than {MATCH_TOL}: {bad}")
+
+    # D-105 cut-offs from fold-4 scores (notebook 07's rolling validation).
+    fold_info = {}
+    for key, bun in (("model_a", bA), ("model_b", bB)):
+        if stage2_scores is not None:
+            sc, fold_ids = np.asarray(stage2_scores[key], float), None
+        else:
+            s_, last = stage2_last_fold_scores(train_frame[train_frame["set"] == "train"], bun, key)
+            sc, fold_ids = s_.to_numpy(), last["invoice_id"].astype(str).tolist()
+        thresholds[key] = cutoffs(sc, STAGE2_FOLD)
+        ref = (metrics or {}).get(key, {}).get("high_cutoff")
+        fold_info[key] = {"fold_invoices": int(len(sc)), "high": thresholds[key]["high"],
+                          "medium": thresholds[key]["medium"], "validation_metrics_high_cutoff": ref,
+                          "high_matches_validation_metrics": (None if ref is None else
+                                                              bool(abs(thresholds[key]["high"] - ref) <= MATCH_TOL)),
+                          "_fold_ids": fold_ids}
+    # Live vs training path on the fold-4 invoices alone (the notebook's evidence population).
+    fold_ids = fold_info["model_b"].pop("_fold_ids"); fold_info["model_a"].pop("_fold_ids")
+    fold_match = None
+    if fold_ids:
+        fr = rows[rows["invoice_id"].isin(fold_ids)]
+        fold_match = {"invoices": int(len(fr)), **live_vs_training(fr, train_frame, bundles, committed)}
+
+    files["stage2_rows.parquet"] = rows
+    files["whatif.json"] = WHATIF
+    check_json_keys("whatif.json", WHATIF)
+    manifest["notes_masked_sha256"] = notes["sha256"]
+    manifest["first_stage2_date"] = rows["stage2_date"].min().date().isoformat()
+    manifest["files"] += ["stage2_rows.parquet", "whatif.json"]
+    for name in ("thresholds.json", "manifest.json"):
+        check_json_keys(name, files[name])
+    return {
+        "stage2_rows": int(len(rows)), "customers": int(rows["customer_label"].nunique()),
+        "stage2_date_range": [rows["stage2_date"].min().date().isoformat(), rows["stage2_date"].max().date().isoformat()],
+        "invoice_date_range": [rows["invoice_date"].min().date().isoformat(), rows["invoice_date"].max().date().isoformat()],
+        "training_period_rows": int((rows["invoice_date"] < _cut_b()).sum()),
+        "notes_masked_sha256": notes["sha256"], "pinned_notes": pinned, "notes_safety": safety,
+        "reader": "rules (equals the default reader)",
+        "live_vs_training_max_abs_diff": match, "live_vs_training_fold4": fold_match,
+        "thresholds": fold_info, "columns": list(rows.columns),
+    }
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default=str(ROOT / "app" / "data"))
-    ap.add_argument("--stage", type=int, default=1)
+    ap.add_argument("--stage", type=int, default=2, choices=(1, 2))
     args = ap.parse_args(argv)
     inputs = load_inputs(default_paths(), stage=args.stage)
     files = build(inputs["frames"], inputs["bundles"], inputs["fairness"], inputs["metrics"], inputs["notes"],
