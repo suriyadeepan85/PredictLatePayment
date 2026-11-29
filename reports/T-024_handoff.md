@@ -1,6 +1,6 @@
 # T-024 handoff: T-022 precompute minors (m-R1, m-R2)
 
-**Agent:** ML Engineer · **Branch:** `stage2-build` (nothing committed) · **Status:** PROPOSED, with one blocker for the owner (below)
+**Agent:** ML Engineer · **Branch:** `stage2-build` (nothing committed) · **Status:** PROPOSED, the fixture issue raised as a blocker was resolved within scope (section "Fixture fix"); nothing open for the owner
 
 ## Changed
 - `app/precompute.py`
