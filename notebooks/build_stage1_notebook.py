@@ -92,9 +92,9 @@ fair[("xgboost", "business_code")].round(3)"""),
 code("""fair[("xgboost", "hist_group")].round(3)"""),
 code("""fair[("logistic", "business_code")].round(3)"""),
 code("""fair[("logistic", "hist_group")].round(3)"""),
-code("""# The app reads the XGBoost tables (D-102)
-report = T.fairness_report({g: fair[("xgboost", g)] for g in ["business_code", "hist_group"]},
-                           model="stage1_xgboost", fold="5 (last rolling-validation fold, training period)")
+code("""# The app scores Stage 1 with logistic regression (D-119), so it reads the logistic tables (D-102, spec app.md 2.1)
+report = T.fairness_report({g: fair[("logistic", g)] for g in ["business_code", "hist_group"]},
+                           model="stage1_logistic", fold="5 (last rolling-validation fold, training period)")
 json.dump(report, open("../models/stage1_fairness.json", "w"), indent=2)
 print("wrote ../models/stage1_fairness.json")"""),
 md("""## 5. Train the final models and log everything to MLflow

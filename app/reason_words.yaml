@@ -1,0 +1,154 @@
+# Plain words for the logistic reasons shown on the invoice detail (specs/app.md 3.4).
+# Read by src/model/predict.py. One entry per model input.
+#   group:        "Payment history", "This invoice" or "Notes" (the screen's sub-headings)
+#   text:         template filled from the invoice row (Python str.format)
+#   values:       optional text for a specific value of the input (checked before `text`)
+#   text_missing: used when the input value is missing (no history, never late, ...)
+#   fallback:     used if a template cannot be filled
+# Derived fields available to templates: hist_n_late (late count = share x paid count),
+# avg_days_text ("12 days after the due date on average"), amount_text ("1,234.00 USD").
+# A reason is shown only when the input raised this invoice's estimate (positive term).
+version: 1
+features:
+  # ---- Payment history (specs/features.md H1 to H7) ----
+  hist_n_paid:
+    group: Payment history
+    text: "{hist_n_paid} paid invoices on record for this customer"
+    values:
+      "0": "No paid invoices on record for this customer"
+      "1": "Only 1 paid invoice on record for this customer"
+    fallback: "Number of paid invoices on record"
+  hist_late_share:
+    group: Payment history
+    text: "Paid late on {hist_n_late} of the last {hist_n_paid} invoices"
+    text_missing: "No paid invoices on record, so the late-payment record is unknown"
+    fallback: "Share of past invoices paid late"
+  hist_avg_days_late:
+    group: Payment history
+    text: "Past invoices were paid {avg_days_text}"
+    text_missing: "No past payments to show typical payment timing"
+    fallback: "Typical payment timing"
+  hist_days_since_last_late:
+    group: Payment history
+    text: "Last late payment was {hist_days_since_last_late} days before this invoice"
+    text_missing: "No late payment on record for this customer"
+    fallback: "Time since the last late payment"
+  hist_std_days_late:
+    group: Payment history
+    text: "Payment timing varies from invoice to invoice (spread of about {hist_std_days_late} days)"
+    text_missing: "Too few paid invoices to judge how regular payments are"
+    fallback: "How regular past payments were"
+  hist_last_late:
+    group: Payment history
+    text: "Most recent paid invoice: late = {hist_last_late}"
+    values:
+      "1": "The most recent paid invoice was paid late"
+      "0": "The most recent paid invoice was paid on time"
+    text_missing: "No previous payment to compare with"
+    fallback: "Whether the last invoice was paid late"
+  hist_group:
+    group: Payment history
+    text: "Payment history: {hist_group}"
+    values:
+      none: "No payment history for this customer"
+      limited: "Limited payment history (1 to 4 paid invoices)"
+      enough: "Established payment history (5 or more paid invoices)"
+    fallback: "Amount of payment history"
+
+  # ---- This invoice ----
+  log_amount:
+    group: This invoice
+    text: "Invoice amount of {amount_text}"
+    fallback: "Invoice amount"
+  terms_days:
+    group: This invoice
+    text: "Payment terms of {terms_days} days"
+    fallback: "Length of payment terms"
+  payment_terms:
+    group: This invoice
+    text: "Payment terms code {payment_terms}"
+    values:
+      OTHER: "An uncommon payment terms code"
+    fallback: "Payment terms code"
+  business_code:
+    group: This invoice
+    text: "Business unit {business_code}"
+    values:
+      OTHER: "An uncommon business unit"
+    fallback: "Business unit"
+  # Model A and Model B (the IBM set, Stage 2)
+  country_code:
+    group: This invoice
+    text: "Country code {country_code}"
+    fallback: "Country code"
+  paperless:
+    group: This invoice
+    text: "Billing method: {paperless}"
+    values:
+      "1": "Billed electronically"
+      "0": "Billed on paper"
+    fallback: "Billing method"
+
+  # ---- Notes (Model B only, Stage 2 build step 3a; specs/note_features.md) ----
+  has_invoice_note:
+    group: Notes
+    text: "A note is logged against this invoice"
+    values:
+      "0": "No note is logged against this invoice"
+    fallback: "Whether the invoice has a note"
+  s1_open_dispute:
+    group: Notes
+    text: "Dispute status from notes"
+    values:
+      "1": "Notes show an open dispute"
+      "0": "Notes show no open dispute"
+    text_missing: "No dispute note"
+    fallback: "Dispute status from notes"
+  s1_reason:
+    group: Notes
+    text: "Dispute reason in notes: {s1_reason}"
+    fallback: "Dispute reason in notes"
+  s2_po_or_contact:
+    group: Notes
+    text: "Missing PO or changed contact"
+    values:
+      "1": "Notes mention a missing PO or a changed contact"
+      "0": "Notes mention no missing PO or contact change"
+    fallback: "Missing PO or changed contact"
+  s3_promise:
+    group: Notes
+    text: "Promise to pay"
+    values:
+      "1": "Notes record a promise to pay"
+      "0": "Notes record no promise to pay"
+    fallback: "Promise to pay"
+  s3_days_promise_vs_due:
+    group: Notes
+    text: "Promised payment date is {s3_days_promise_vs_due} days from the due date"
+    fallback: "Promised date against the due date"
+  s4_escalation:
+    group: Notes
+    text: "Escalation"
+    values:
+      "1": "Notes ask to escalate"
+      "0": "Notes do not ask to escalate"
+    fallback: "Escalation"
+  s5_contacts_30d:
+    group: Notes
+    text: "{s5_contacts_30d} customer notes in the 30 days before the re-check"
+    fallback: "Recent customer contacts"
+  s6_tone:
+    group: Notes
+    text: "Tone of the latest customer note"
+    values:
+      "-1": "The latest customer note is negative in tone"
+      "0": "The latest customer note is neutral in tone"
+      "1": "The latest customer note is positive in tone"
+    fallback: "Tone of the latest customer note"
+  s7_open_claim:
+    group: Notes
+    text: "Open claim"
+    values:
+      "1": "Customer notes mention a claim in the last 90 days"
+      "0": "Customer notes mention no claim in the last 90 days"
+    fallback: "Open claim in customer notes"
