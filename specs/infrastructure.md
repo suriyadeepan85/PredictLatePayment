@@ -124,17 +124,18 @@ Not in the hackathon Terraform: any SageMaker endpoint, endpoint config, model o
 - Live training and a SageMaker Pipeline (owner's direction, Nov 28; see section 12 for the open D-084 question).
 - GitHub Actions deploys through a short-lived OIDC role instead of the owner's laptop; images in ECR; separate dev and demo environments; the app runs on ECS or EKS in the client's account from the same container image.
 
-## 12. Open for the owner: D-084 training path (not decided here)
-D-084 (APPROVED, Nov 27) puts training on a SageMaker Pipeline as well as in the notebooks. On Nov 28 the owner said live training and the pipeline belong to the full build, but D-084 has not been amended. Only the owner can choose; this spec is written so either works. Times are agent estimates.
+## 12. Training path (decided: D-128, option C)
+For the demo, training stays in the notebooks with MLflow, and the model files are copied to `s3://lpp-data-<account-id>/models/` (section 5.1). The SageMaker Pipeline and endpoint (section 11) are built only if time is left. Decision point (D-128): once the app is hosted with Stage 1, the evidence page and Stage 2 live, and the Evaluator's pass is done, the coordinator asks the owner; otherwise it is the first question of the full build. D-083 is amended by D-129: the in-app model is the main path.
 
-| | Option H: hackathon path | Option P: D-084 as approved | Option C: notebooks feed the demo, pipeline after |
-|---|---|---|---|
-| What | Training stays in the notebooks (already built, open-source MLflow logs runs). Models and precompute outputs copied to S3 `models/` (section 5.1). Pipeline and live training move to the full build | A SageMaker Pipeline runs the same `src/` code: features, train, evaluate, register only if it passes. The image is built from the approved registered models | Demo built as in Option H. The pipeline is built afterwards if time allows; the demo never depends on it |
-| Extra AWS resources | None | `lpp-sagemaker-exec` role, model package groups, pipeline, `raw/` and `generated/` prefixes, SageMaker permissions in the deployer role and boundary | As Option P, later |
-| Extra owner steps | None | Upload raw data to `raw/` (or `make data-push`); read a larger plan; run `make pipeline` and approve the registered models | As Option P, later |
-| Build time | About 1 to 2 hours (`make models-push`/`models-pull`, manifest, hash check) | About 1 to 1.5 days (pipeline SDK code, IAM, library versions in the SageMaker images matching the notebooks, data upload, proving the pipeline reproduces the notebook metrics) | As Option H now, plus Option P later |
-| Risk | Low. Shows less AWS ML tooling to the judges | Medium to high against the hackathon deadline; more IAM surface and cost (cents); a metric mismatch between pipeline and notebooks would need explaining | Low for the demo; the record stays inconsistent until the pipeline exists |
-| Record change | Owner amends or supersedes D-084 (training part) | None | Owner notes in D-084 that the pipeline follows the demo |
+## 13. Switching on Bedrock later (D-130)
+Bedrock is only for features inside the app (Claude writing reminder drafts or reading notes). The coordinator and builder agents do not need it.
+1. **What the owner says:** "Switch on Bedrock for the reminder drafts" (or "for the note reader"). Precondition: Q-003 confirms the credits cover Bedrock.
+2. **Owner, in the AWS console (admin):** Bedrock → Model catalog → open Claude Haiku 4.5 in us-east-1; submit Anthropic's first-use form if asked (step 13).
+3. **Coordinator:** a task brief for the DevOps Engineer: set `enable_bedrock = true`, which creates `lpp-app-runtime` with permission to invoke only Claude Haiku 4.5, and the deny policy `lpp-runtime-deny`.
+4. **Owner:** read `make plan`, run `make apply`; create the one access key for `lpp-app-runtime` and put it only in `.env` (step 14); add the Budgets action that attaches the deny policy at 100% of the budget (step 15); run `make deploy-app`.
+5. **LLM Engineer:** swaps the template inside `draft(...)` (or `extract(..., reader="llm")`) for Claude Haiku, with the JSON schema check and per-session cap; the screen does not change.
+6. **Checks:** I5 (the runtime user is refused anything except Haiku) and I9 (the budget action) pass; the status line reads "Drafts: Claude Haiku".
+To switch off: set `enable_bedrock = false`, apply, and the owner deletes the access key.
 
 ## Change log
 | Date | Change |
@@ -142,3 +143,4 @@ D-084 (APPROVED, Nov 27) puts training on a SageMaker Pipeline as well as in the
 | Nov 27, 2026 | v0.1: first draft from the owner's voice decisions |
 | Nov 27, 2026 | v0.2 after the independent review (R-09): state bucket renamed outside `lpp-*`; deployer denied access-key creation; `.env` git-ignored; plain-text Lightsail variables noted; per-session limits and a budget action added |
 | Nov 28, 2026 | v0.3 (T-008) for D-120: models and masked precomputed inputs inside the Lightsail container, scoring at runtime; SageMaker endpoint, endpoint permissions and registry moved to the full build; images pushed to Lightsail's own registry, never GitHub; model copy in S3 `models/` with a manifest; Bedrock and the runtime IAM user only if Q-003 = yes; owner steps renumbered and made conditional; tests I1, I4, I5, I9 changed, I10 and I11 added; D-084 options set out for the owner (section 12) |
+| Nov 28, 2026 | v0.3 approved by the owner (D-130). Section 12 records the training decision (D-128, option C; D-083 amended by D-129); new section 13, switching on Bedrock later |
