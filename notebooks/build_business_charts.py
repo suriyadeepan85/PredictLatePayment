@@ -47,7 +47,11 @@ LIGHT = "#E5E7EB"
 plt.rcParams.update({"font.size": 12, "axes.titlesize": 13, "axes.spines.top": False, "axes.spines.right": False,
                      "axes.edgecolor": GREY, "figure.dpi": 100, "savefig.dpi": 150, "font.family": "DejaVu Sans"})
 
-def save(fig, name, title, wrap=78):
+SYN_NOTE = "Synthetic notes, anchored to real dispute events; the gain from notes is an upper bound"   # T-037 (M-2): IBM-set charts
+
+def save(fig, name, title, wrap=78, foot_y=-0.02):
+    if name.startswith("ibm_"):   # small footnote on every IBM-set PNG, so a screenshot keeps the qualifier
+        fig.text(0.02, foot_y, SYN_NOTE, fontsize=8, color=GREY, ha="left", va="top", style="italic")
     fig.suptitle("\\n".join(textwrap.wrap(title, wrap)), x=0.02, ha="left", fontsize=14, fontweight="bold", y=0.995)
     fig.savefig(f"{OUT}/{name}", bbox_inches="tight", facecolor="white")
     plt.close(fig)
@@ -180,6 +184,8 @@ for ds, (up, down) in DRV.items():
 md("## 4. Charts"),
 code("""CHARTS = {ds: [] for ds in DS}
 def add(ds, file, title, how, meaning):
+    if ds == "ibm_set":   # T-037 (M-2): every IBM-set chart text carries the qualifier
+        meaning = meaning.rstrip() + " " + SYN_NOTE + "."
     CHARTS[ds].append({"file": file, "title": title, "how_to_read": how, "business_meaning": meaning})
 
 NAME = {"invoice_set": "invoice set", "ibm_set": "IBM set"}
@@ -228,7 +234,8 @@ for ds, k in DS.items():
         f"Test invoices ({UNIT[ds]}) are ordered from highest to lowest estimated risk. Move right along the bottom to see how many invoices the team has worked; "
         "the blue line shows what share of all late invoices that work reaches. The dashed line is what random order would give. The purple dot marks the riskiest 20%.",
         f"If the team can only chase a fifth of the invoices, working them in this order reaches about {pct(top['capture'])} of the late ones, against about 20% in random order. "
-        "This is measured on invoices the model never saw during building, so it is a fair preview of what to expect, though a different customer base could do better or worse.")
+        + ("This is measured on invoices the model never saw during building, though a different customer base could do better or worse." if ds == "invoice_set" else
+         "This is measured on invoices the model never saw during building, but the notes it reads are synthetic, so treat the result as a best case, not a forecast."))
 
 # ---------- 3. confusion (four boxes in words)
 for ds, k in DS.items():
@@ -314,7 +321,7 @@ for ds, k in DS.items():
     add(ds, f"{ds}_fairness.png", title,
         "Each bar is a group of customers. The bar shows how often an invoice paid on time is wrongly flagged as late in that group, compared with all invoices (1.0 means the same as everyone). "
         "A group is marked for review only when its false alarms are more than 1.25 times the overall rate and it is flagged more than 1.25 times as often as it really pays late. Purple bars are marked for review." + hist_note,
-        (f"Invoices in the marked groups ({nm_rev}) are not scored as plain risk flags: the app always routes them to a person to review before any action. " if nrev else
+        (f"Every invoice is still scored. Invoices in the marked groups ({nm_rev}) that are flagged Likely late are always sent to a person to review, never chased. " if nrev else
          "No group needs extra review at the saved alert line, so flags can be used the same way across these groups. ") +
         "This checks only the groups listed; it does not prove the model is fair in every way, and a person still approves every message.")
 
@@ -336,7 +343,7 @@ stmt = (f"Ranking score: +{d_auc['diff_pp']:.1f} points (95% range +{d_auc['ci_l
 fig.text(0.02, -0.04, "\\n".join(textwrap.fill(p, 120) for p in stmt.split("\\n")), fontsize=10, va="top")
 fig.subplots_adjust(top=0.84)
 title = f"Adding notes lifts the ranking score from {A_auc:.2f} to {B_auc:.2f}, and late invoices caught from {n(A_c)} to {n(B_c)} of {late}"
-save(fig, "ibm_before_after.png", title)
+save(fig, "ibm_before_after.png", title, foot_y=-0.22)
 add("ibm_set", "ibm_before_after.png", title,
     f"Both checks score the same {n(nB)} test invoices. Grey bars are the invoice-day check, which uses payment history only; blue bars are the 10-day check, which also reads the notes logged by then. "
     "Left: the ranking score, which measures how well the model puts late invoices above on-time ones. Right: how many of the late invoices sit in the riskiest 20%. The text under the chart says how sure we can be.",

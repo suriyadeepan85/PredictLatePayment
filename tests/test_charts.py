@@ -84,6 +84,21 @@ def test_before_after_title_and_statement_match_metrics():
     assert "includes zero" in c["business_meaning"]
 
 
+def test_ibm_charts_carry_synthetic_upper_bound_note():
+    # T-037 (M-2): every IBM-set chart text says the notes are synthetic and the gain is an upper bound
+    assert len(CHARTS["ibm_set"]) == 6
+    for c in CHARTS["ibm_set"]:
+        text = " ".join(c[k] for k in ("title", "how_to_read", "business_meaning")).lower()
+        assert "synthetic" in text and "upper bound" in text, c["file"]
+        assert "fair preview" not in text, c["file"]
+
+
+def test_invoice_set_fairness_text_only_routes_likely_late_to_review():
+    # T-037 (m-3, D-102)
+    for c in CHARTS["invoice_set"]:
+        assert "always routes them" not in c["business_meaning"]
+
+
 def test_gains_and_drivers_use_the_app_model():
     # the invoice-set and IBM-set gains charts are Stage 1 (logistic) and Model B, the app models
     assert MET["stage1"]["model_version"]["model"] == "stage1_logistic"
