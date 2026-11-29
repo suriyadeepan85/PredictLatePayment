@@ -129,6 +129,20 @@ PLAIN_CAT = {"payment_terms": "Payment terms", "business_code": "Business unit",
              "hist_group": "Payment history", "s1_reason": "Dispute reason in notes"}
 HIST_WORD = {"none": "none on record", "limited": "limited (1 to 4 paid invoices)", "enough": "established (5 or more paid invoices)"}
 
+def terms_name(code):
+    # No plain description of the terms codes exists in the repo; use a generic name and keep the code so that
+    # codes sharing a digit (NAM4, NAH4) stay distinct.
+    code = str(code)
+    if code == "uncommon":
+        return "Payment terms: an uncommon terms group"
+    digits = "".join(ch for ch in code if ch.isdigit())
+    return f"Payment terms: standard terms group {digits} (code {code})" if digits else f"Payment terms: standard terms group {code}"
+
+UNIT_PLACE = {"CA02": " (Canada)"}   # CA02 trades in CAD (D-043); other units have no known place name
+def unit_name(code):
+    code = str(code)
+    return "Business unit: an uncommon unit" if code == "uncommon" else f"Business unit {code}{UNIT_PLACE.get(code, '')}"
+
 def plain_column(col):
     kind, _, rest = col.partition("__")
     if kind == "num":
@@ -143,7 +157,9 @@ def plain_column(col):
         return "No dispute reason in notes" if val == "none" else "No note on the invoice"
     val = CAT_VALUE.get(val, val.replace("_", " "))
     if src == "payment_terms":
-        return f"Payment terms code {val}"
+        return terms_name(val)
+    if src == "business_code":
+        return unit_name(val)
     return f"{PLAIN_CAT[src]}: {val}"
 
 def drivers(k, top=6):
@@ -270,7 +286,7 @@ for ds, k in DS.items():
     for g, tab in FAIR[k].items():
         for name, r in tab.drop(index="ALL").iterrows():
             nm = HIST_WORD.get(str(name), str(name)).split(" (")[0] if g == "hist_group" else str(name)
-            rows.append({"label": f"{GROUP_LABEL[g]} {nm}" if g != "hist_group" else f"Payment history: {nm}",
+            rows.append({"label": (unit_name(nm) if g == "business_code" else f"{GROUP_LABEL[g]} {nm}") if g != "hist_group" else f"Payment history: {nm}",
                          "ratio": float(r["false_alarm_ratio"]), "inv": int(r["invoices"]), "check": r["check"]})
     d = pd.DataFrame(rows).sort_values("ratio")
     nrev = int((d["check"] == "REVIEW").sum())
