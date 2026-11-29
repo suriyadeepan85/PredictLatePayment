@@ -1,6 +1,6 @@
 # Component Spec: Streamlit App, Scoring and Outreach Draft
 
-**Version:** 0.4 · **Date:** November 28, 2026 · **Owner:** Suriyadeepan Narayanasamy · **Builders (D-122):** ML Engineer (scoring, precompute, notebook outputs), App Engineer (screens, state, AppTest), LLM Engineer (drafts)
+**Version:** 0.5 · **Date:** November 29, 2026 · **Owner:** Suriyadeepan Narayanasamy · **Builders (D-122):** ML Engineer (scoring, precompute, notebook outputs), App Engineer (screens, state, AppTest), LLM Engineer (drafts)
 **Status:** Owner decisions D-117 to D-125 APPROVED; this text PROPOSED until the owner check. Coordinator settlements are cited "coordinator, Nov 28, T-00x"; spec-author proposals are marked "(T-007 proposal)" and listed in section 10.
 
 ## 1. Objective and scope
@@ -181,12 +181,67 @@ Open for the owner:
 - Checked by the coordinator (Nov 28): the IBM set states no currency, so its amounts and exposure are shown as "currency not stated", not USD, and are never added to invoice-set totals (A-010); S1 open dispute, S2 missing PO, S3 promise to pay, S4 escalation (`specs/note_features.md`); notes join to IBM rows on `invoiceNumber`; open invoices after cleaning: 9,654 (business req. 9's 9,681 is before cleaning, D-015).
 - Q-020 Stage 2 fairness rule; Q-003 Bedrock (drafts stay template); Q-001 hosting (a local run is a fallback only; D-082 requires hosting).
 
+## 11. First UX cut for non-technical reviewers (v0.5, D-149)
+Owner review of the live app (Nov 29) found it hard to follow for people who do not know ML. This section changes the screens only. **No model, threshold, metric or data rule changes; no retraining.** Where this section and sections 3.1 to 3.6 disagree, this section wins.
+
+### 11.1 Dataset lock (one dataset at a time)
+- Top of the sidebar: choose **"Invoice-day check: the invoice set"** or **"10-day check: the IBM set"**, then **Lock**. A banner on every screen: "Showing: the invoice set" (or the IBM set). Nothing from the other dataset appears anywhere. **Switch dataset** unlocks, resets that session's run, and activates the other.
+- Same pages, same layout for both datasets: **1 Start here · 2 Today's run · 3 Invoices · 4 Evidence and charts · 5 Trust and limits**. A part that does not apply shows a grey box "Not applicable for this dataset" with the reason (e.g. invoice set: "no customer notes in this data, so no 10-day check").
+- Names everywhere: "Stage 1" → **"Invoice-day check"**, "Stage 2" → **"10-day check"**, with a small timeline: invoice created → invoice-day check → 10 days before due: 10-day check → due date → paid or late.
+
+### 11.2 Go-live replay ("today is the run")
+- The app opens on **today's real date**. No date pickers, no "+1 day". Story: "Imagine the model went live today. Tonight's batch is waiting."
+- **Invoice set:** every open invoice (9,654) is shown as created today: posting date := today; due date and baseline date shift by the same number of days, so payment terms are unchanged.
+- **IBM set:** each of the 320 test-period invoices is shown with its 10-day check today (due in 10 days); its invoice date, due date and note dates shift by that invoice's same number of days. Its invoice-day score (Model A) shows as an earlier result: "scored on its invoice day, N days ago".
+- Display only: scores come from the unchanged inputs (no model input uses the calendar, coordinator check Nov 29), so they equal the scores on the real dates. Notes available to the model are still those dated on or before the real 10-day date.
+- **"Run today's batch"** button on Today's run: before it, invoices read "Not scored yet"; clicking scores them live through `score(...)` in front of the reviewer and adds a run-log line: time, model, invoices scored, how many "Likely late". Scores are kept for the session.
+- **Disclosure banner, verbatim, on Today's run, Invoices and the detail:** invoice set: "Demo replay: each open invoice is shown as if it was created today. Its due date moves by the same number of days, so its payment terms don't change. The model's inputs come from the invoice's real dates, so the scores are exactly what they were on the real date." IBM set: "Demo replay: each invoice is shown as if its 10-day check is today. Its invoice date, due date and notes move by the same number of days. The scores are exactly what they were on the real dates."
+- Real dates only on the invoice detail, in a collapsed section "Original dates (for reviewers)".
+- **Due on receipt (75 invoices, zero-day terms):** label "Due on receipt: no time for early action"; action "monitor"; no reminder draft; kept in all counts and metrics.
+
+### 11.3 Today's run (the dashboard)
+- After the run: summary cards per band (count, total value, exposure in USD for the invoice set, "currency not stated" for the IBM set), "Likely late" count, follow-up count, sliders as today (D-118, D-138).
+- **IBM set adds:** cards "Moved up a band / Moved down / Same band" between the invoice-day score and today's score, and band counts before vs after notes.
+
+### 11.4 Invoices (one screen)
+- One table with every scored invoice, sorted by band then exposure (IBM set: also invoice-day score, today's score, change), filters by label and action. **Clicking a row opens its detail below the table on the same page** (no drop-down page).
+- Detail: invoice facts, estimated chance of late payment ("72%, about 7 in 10"), label, action and why, **"Why this invoice" bar chart** of its top reasons (from `score(...)` reasons, plain words), history vs this invoice, IBM set: notes timeline and signals, draft panel (unchanged rules, D-031, D-127, D-141), "Original dates (for reviewers)".
+
+### 11.5 Start here: beginner walkthrough and dataset summary
+- Short steps with no jargon: what the app does, what "late" means (more than 3 days after the due date), what today's run does, how to read a chance, what the actions mean, where the proof is.
+- **Dataset summary card** for the locked dataset: source (public / synthetic), number of invoices, period, main fields in plain words, what is predicted, which invoices trained the model and which are new, what is masked or synthetic.
+- **Why two checks**, side by side: invoice-day check = early warning (weeks to act: check PO and contacts, watch the account, plan cash); 10-day check = new information (disputes, promises, escalations): decide chase, resolve first, or hold.
+
+### 11.6 Evidence and charts (business charts with explanations)
+- Charts are produced by a new notebook `notebooks/09_business_charts.ipynb` (ML Engineer) that **loads the saved models and the Evaluator's test populations; no retraining, no tuning, cut-offs from the saved files**. Test figures must equal `reports/evaluation/metrics.json`.
+- Per dataset: (1) what drives the risk (top factors up and down, plain names); (2) late invoices caught as the team works down the list (test set, 20% point marked); (3) flagged vs actually late at the saved cut-off (test set, four boxes in words); (4) estimated vs actual late rate by risk group (test set); (5) fairness by group (test set, D-102, the review routing stated); IBM set also (6) invoice-day vs 10-day check (Model A vs B on the same test invoices, with the reliability statement).
+- Every chart has: a title stating the takeaway, "How to read it", "What it means for the business". Saved as PNG under `docs/img/business/` (D-144) and copied with `app/data/charts.json` (titles, texts, file names) by precompute; the app shows them and computes nothing.
+- The current evidence tables (T-028) move under an expander "Technical details for reviewers".
+
+### 11.7 Trust and limits
+- One page: tested once on unseen invoices (headline test figures from the file), fairness checked and five groups always sent to review (D-146), a person approves every message and nothing is sent, notes are synthetic and the 10-day gain is an upper bound, and "What this cannot do yet" (real notes, fairness fixes, retraining at a client, cost figures for business impact).
+
+### 11.8 Plain words
+- No raw field names or codes on any screen (e.g. `hist_group` → "payment history available"); hover tips on technical terms; every "chance" shown with "about N in 10".
+
+### 11.9 Tests and acceptance (additions)
+- The lock hides the other dataset on every page; Switch resets the run; N/A boxes show with a reason.
+- Replay: shifted posting date = today; due minus posting unchanged for every row; scores identical before and after the shift; banner text verbatim; original dates only inside the collapsed section.
+- "Not scored yet" before the run; run-log line after; due-on-receipt rows never "chase" and never offered a draft.
+- Charts: every chart in `charts.json` has its three texts; chart test figures equal `reports/evaluation/metrics.json`.
+- No raw column name appears in any screen's text (list checked by a test).
+
+### 11.10 Build split (D-149)
+- **First merge (this section):** ML Engineer: notebook 09, `charts.json`, precompute copy. App Engineer: 11.1 to 11.5, 11.7, 11.8 and the chart display in 11.6. Then owner check, QA, review, merge.
+- **Second merge, only on the owner's instruction:** today's worklist, early-warning lead time, dollar value caught (Evaluator-computed), simulated send with an Outbox (needs a D-031 decision), business-impact calculator (needs Q-004).
+
 ## Change log
 | Date | Change |
 |---|---|
 | Nov 28, 2026 | v0.1: first draft (T-001) |
 | Nov 28, 2026 | v0.2: fixes from review T-002, coordinator settlements P1 to P6, O1, O4 to O6 (T-003) |
 | Nov 28, 2026 | v0.3: fixes from review T-005: M1 to M4, m1 to m6 (T-006) |
+| Nov 29, 2026 | v0.5 (coordinator, owner review of the live app; D-149): section 11, first UX cut for non-technical reviewers |
 | Nov 29, 2026 | v0.4.4 (coordinator): section 3.8 Stage 2 tag, as the approved contract rule 8 requires (review T-022 M1) |
 | Nov 29, 2026 | v0.4.3 (coordinator, after QA m7 and review m-R5): body text aligned with D-137, D-140, D-141 (Stage 2 date default, queue, wrong-way sentence, What changed, signal label, calibration sentence) |
 | Nov 29, 2026 | v0.4.2 (owner, D-136 to D-140): `customer_key` allowed in `stage2_rows`; Stage 2 screen shows only the 320 test-period invoices (D-137); calibration sentence (D-140) |
