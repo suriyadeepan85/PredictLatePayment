@@ -1,0 +1,47 @@
+# T-013 handoff: fixes for review T-009 in `specs/infrastructure.md`
+
+**Agent:** DevOps Engineer · **Date:** November 28, 2026 · **Branch:** `infra-spec-update` (worktree `/home/claude/plp-infra`), fix round 1 of 2 (D-124) · **Risk:** high (infrastructure)
+**Files changed:** `specs/infrastructure.md` (v0.3 to v0.4, change-log line citing T-009), `specs/agents/devops_engineer.md` (v0.1 to v0.2), `reports/T-013_handoff.md` (new). Nothing committed or pushed. No AWS call.
+**Read:** `tasks/T-013.md`, `reports/T-009_review.md`, `specs/infrastructure.md`, `specs/agents/devops_engineer.md`, `tasks/T-008.md`, `reports/T-008_handoff.md`. Also listed the repo folders and read `.gitignore`, only to name real paths in the Dockerfile allowlist and `.dockerignore` (m-03).
+
+**Governance:** v0.4 is marked PROPOSED in the header (line 4). Both spec changes need the owner's explicit approval before merge (CLAUDE.md: never change a spec without the owner's approval in the current session). The reviewer flagged M-06 as needing the owner's go.
+
+## Choice for M-02 (state access)
+**Picked: the deployer role reads and writes exactly `tfstate-lpp-<id>/lpp/terraform.tfstate` and the lock file `lpp/terraform.tfstate.tflock`. Nothing else in that bucket.** The backend and the provider both use the `lpp` profile. Why: (1) a wrong plan or backend action stays inside the deployer's limits, while an admin profile would have no limit; (2) one profile for every Makefile target, so steps 8 and 10, section 6 and all targets agree; (3) admin credentials are never used by tooling the agent wrote. The risk is that the deployer could overwrite state. State versioning covers that, and the deployer is denied deleting the state file or any of its versions.
+
+## Choice for M-03 (data bucket and destroy)
+**Picked: the owner creates the data bucket in step 6 with the state bucket, outside Terraform.** Why: `terraform destroy` then never meets `prevent_destroy`, so `make destroy`, `make rebuild` and I7 work with plain commands and no `state rm` step to forget. The owner also sets the bucket policy, ACL and public access block once at creation, which is what M-04(b) needs. The deployer keeps only object read and write under `models/`.
+
+## Fix table
+Line numbers are in `specs/infrastructure.md` v0.4 unless another file is named.
+
+| ID | Fix | Lines |
+|---|---|---|
+| M-01 | Deployer gets its own owner-created policy `lpp-deployer-policy` and no boundary. `lpp-boundary` binds only identities Terraform creates. User and role creation, and boundary puts, are allowed only with the condition `iam:PermissionsBoundary` = `lpp-boundary`. Step 7 check now reads: `lpp-deployer` exists with `lpp-deployer-policy`, which requires `lpp-boundary` on anything it creates and denies removing or swapping it | 37, 54, 56 (Allowed, IAM), 58 |
+| M-02 | Deployer allowed `ListBucket` (prefix `lpp/`), Get/Put on the state key, Get/Put/Delete on the lock file, and nothing else. Explicit deny on everything else in the state bucket, including deleting the state file or its versions. Step 8: every AWS Makefile target and the backend use `lpp`; the admin profile is never used for Terraform. Section 6 rule 1 says how the backend authenticates and why | 36, 38, 56, 81 |
+| M-03 | Data bucket is created by the owner in step 6, not by Terraform. Section 5 lists both buckets as "not managed by Terraform". Recovery `make rebuild` and teardown use plain `terraform destroy`. I1 now checks that the plan has no S3 bucket, and I7 expects only the data bucket left | 36, 70, 92, 99, 114, 120 |
+| M-04 | Denied column adds: `iam:Delete{User,Role}PermissionsBoundary`; `Put*PermissionsBoundary` unless the value is `lpp-boundary`; `iam:UpdateAssumeRolePolicy` on non-`lpp-*` roles; changes to `lpp-boundary`, `lpp-deployer-policy`, `lpp-deployer` and `budgets-action-lpp`; and on the data bucket `PutBucketPolicy`, `DeleteBucketPolicy`, `PutBucketAcl`, `PutObjectAcl`, `PutBucketPublicAccessBlock`, `PutBucketVersioning`, `PutEncryptionConfiguration`, `DeleteBucket`, `DeleteObject` and `DeleteObjectVersion` (owner-only). `CreateBucket` and `DeleteBucket` are denied on any bucket. The TLS-only bucket policy (`aws:SecureTransport`) goes on both buckets (step 6), and I3 checks it | 36, 56, 116 |
+| M-05 | Step 15(a) adds the owner-created execution role `budgets-action-lpp` (outside `lpp-*`, from `infra/bootstrap/`). It is trusted only by `budgets.amazonaws.com` with `aws:SourceAccount`, and allowed only to attach or detach `lpp-runtime-deny` on `lpp-app-runtime` (`iam:PolicyARN` condition). Terraform is the one source of `lpp-runtime-deny`, so the "from `infra/bootstrap/`" wording is gone. Section 13 item 4 and I9 mirror the change. The deployer is denied changing the role | 45, 56, 68, 122, 139 (section 13 item 3), 140 (item 4) |
+| M-06 | `specs/agents/devops_engineer.md`: v0.2. Deployment row is now one Lightsail container with in-app models, no endpoint in the hackathon, and pipeline and endpoint only under D-128. Deliverables are `plan`, `apply`, `restore`, `deploy-app`, `models-push`, `models-pull`, `rebuild`, `destroy` (all on the `lpp` profile), plus `.dockerignore`, the Dockerfile allowlist and gitleaks in CI. `make pipeline` moves to the full build | `devops_engineer.md` 3, 12, 23 |
+| m-01 | Header: "v0.3 APPROVED (D-130); v0.4 … PROPOSED", training D-128, D-083 amended by D-129. "Open for the owner: section 12" removed, and line 8 now says training stays in the notebooks (D-128). Section 2 lists D-128, D-129 and D-130 | 4, 5, 8, 24 |
+| m-02 | "Only if the D-084 pipeline is kept" removed everywhere. The first bootstrap holds no SageMaker permissions (all SageMaker actions denied). A yes at the D-128 decision point means: amend the spec first, then the owner re-runs step 7. Section 11 is retitled "Full build (or under D-128 if time is left)" | 56, 72, 108, 126, 129, 133 |
+| m-03 | Dockerfile copies an allowlist only: `requirements.txt`, `app/` (includes `app/data/`), `src/`, `config/`, `models/`. `.dockerignore` mirrors `.gitignore` and adds `.git/`, `data/`, `notebooks/`, `infra/`, `tests/`, `reports/`, `tasks/` and `docs/`. The raw notes path is named (`data/synthetic/`, every file except `notes_masked.csv`). I10 checks that the image holds only the allowlisted paths | 76, 123 |
+| m-04 | I10 adds `git log --all --name-only` for `models/`, `app/data/`, `*.pkl`, `*.joblib` and model `*.json` | 123 |
+| m-05 | I6 names gitleaks in `.github/workflows/tests.yml` (every push, plus full history). I7 names `aws lightsail get-container-services` and the Resource Groups Tagging API with the `Project` tag | 119, 120 |
+| m-06 | "Root is used only for steps 1 to 3" | 27 |
+| m-07 | Step 9 check is `lightsailctl --version` | 39 |
+| m-08 | New step 17 removes `budgets-action-lpp`, `lpp-deployer`, `lpp-deployer-policy`, `lpp-boundary`, the `lpp` profile and both buckets when the project ends. Until then they are kept on purpose. The budget and the anomaly monitor stay as account-wide protection. The step 16 check points to I7 | 46, 47 |
+| m-09 | Switch-off order: delete the key, delete the Budgets action and detach the deny policy if attached, then `enable_bedrock = false`, plan, apply. Step 16 and section 8 use the same order before destroy (an attached policy would also block deleting the user and the policy) | 46, 99, 143 |
+| m-10 | Named the Haiku 4.5 US inference profile ARN (`us.anthropic.claude-haiku-4-5-20251001-v1:0`) and the foundation-model ARN pattern for the expected regions (us-east-1, us-east-2, us-west-2), with a `bedrock:InferenceProfileArn` condition. The boundary limits invoke to these | 58, 60 |
+| m-11 | CloudWatch Logs `/lpp/*` dropped from the deployer, and "and logs" dropped from the boundary (no resource creates a log group). The Lightsail tag note is kept as a check to finish | 56, 58, 62 |
+| m-12 | No action on the version, as the reviewer said. Handoff open question 5 is reflected as text only (section 5.1 item 3: a session without credentials falls back to the notebooks). It is not recorded as a decision, because this task may not touch `DECISIONS.md` | 77 |
+
+## Not fixed, or needs follow-up
+1. **m-12 record:** the coordinator should add a PROPOSED observation to `DECISIONS.md`: "rebuilds from the S3 copy run on the owner's laptop; Claude sessions have no AWS key and fall back to the notebooks". It is outside this task's file scope.
+2. **Unverified (m-10):** the Haiku 4.5 inference profile ID and the US routing region list come from my knowledge, not from AWS (no AWS calls allowed). The spec marks them unverified and asks the `infra/bootstrap/` author to confirm them in the Bedrock console.
+3. **Still unverified, carried over:** tag-based limits for Lightsail actions; the Lightsail Small price.
+4. **`make restore` kept:** the coordinator's M-06 target list leaves out `restore`, but section 7 uses `make restore` and the reviewer's list includes it. I kept it in both specs so they agree. Drop it from both if that was intended.
+5. **Not touched:** the `make data train app` local-run row and its acceptance line in `devops_engineer.md`. They were not in the findings. `make train` may need a check against D-128 (training in the notebooks) in a later pass.
+6. **Section 13 line numbers:** items 3 and 4 are at lines 139 and 140, the switch-off line is at 143.
+
+No security rule was weakened. Removing the deployer's `/lpp/*` logs access and the boundary's logs permission, and moving the data bucket out of Terraform, only reduce access.
