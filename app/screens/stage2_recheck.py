@@ -384,14 +384,15 @@ def render(data: dict) -> None:
                 f"{pd.Timestamp(row['due_date']):%b %d, %Y} · Stage 2 date: "
                 f"{pd.Timestamp(row['stage2_date']):%b %d, %Y}\n"
                 f"- Status: {QUEUE_STATUS}; outcome not shown")
-    st.dataframe(side_by_side(row, a, b), hide_index=True, width="stretch")
+    sbs = C.style_labels_actions(side_by_side(row, a, b).style, subset=pd.IndexSlice[[2, 3], [COL_A, COL_B]])
+    st.dataframe(sbs, hide_index=True, width="stretch")
     st.caption(f"Bands use each model's default cut-offs (no sliders). Actions follow D-102 with "
                f"each model's own fairness table, checked at 20% flagged. Exposure = amount × "
                f"probability, {C.CURRENCY_NOT_STATED}; never added to invoice-set totals.")
     for name, x in ((COL_A, a), (COL_B, b)):
         if x:
-            st.markdown(f"**{name}: {x['action']}**: {x['meaning']}"
-                        + (f" ({x['reason']})" if x["reason"] else ""))
+            st.markdown(f"**{name}: {C.coloured(x['action'])}**: {x['meaning']}"
+                        + (f" ({x['reason']})" if x["reason"] else ""), unsafe_allow_html=True)
     st.write(SAME_INVOICE)
     st.warning(wrong_way_sentence(gain_not_reliable(ME.load_metrics())))
 

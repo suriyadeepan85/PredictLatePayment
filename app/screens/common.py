@@ -54,6 +54,48 @@ REVIEW_REASONS = {
 REVIEW_UNCHECKED = "this group could not be checked for fairness"
 STAGE1_GROUPS = ["business_code", "hist_group"]
 
+# ---------------------------------------------------------------- colour (T-026)
+# The one place that holds colours. Colour carries meaning, never the only signal: the
+# label or action text is always shown beside it.
+
+COLOURS = {
+    LABELS["high"]: "#DC2626",       # Likely late: red
+    LABELS["medium"]: "#D97706",     # Watch: amber
+    LABELS["low"]: "#16A34A",        # Likely on time: green
+    ACTION_CHASE: "#2563EB",         # blue
+    ACTION_REVIEW: "#7C3AED",        # purple
+    ACTION_MONITOR: "#6B7280",       # grey
+}
+BAND_COLOURS = {b: COLOURS[LABELS[b]] for b in LABELS}
+
+
+def cell_style(value) -> str:
+    """CSS for a pandas Styler cell holding a label or an action; "" for any other value."""
+    colour = COLOURS.get(str(value))
+    return f"color: {colour}; font-weight: 600" if colour else ""
+
+
+def style_labels_actions(styler, subset=None):
+    """Colour the label and action text of a Styler (``subset`` limits the cells)."""
+    return styler.map(cell_style, subset=subset) if subset is not None else styler.map(cell_style)
+
+
+def coloured(text: str) -> str:
+    """The text in its colour as an HTML span (for st.markdown(..., unsafe_allow_html=True)).
+    Text without a colour is returned unchanged."""
+    colour = COLOURS.get(str(text))
+    if not colour:
+        return str(text)
+    return f'<span style="color:{colour};font-weight:600">{text}</span>'
+
+
+def band_card_css() -> str:
+    """CSS giving each summary band card (container key ``band_<band>``) a coloured left border."""
+    rules = "".join(f".st-key-band_{b}{{border-left:6px solid {c};padding-left:0.75rem;}}"
+                    for b, c in BAND_COLOURS.items())
+    return f"<style>{rules}</style>"
+
+
 EXPOSURE_COL = "Exposure (amount × probability)"
 EXPOSURE_LINE = ("Exposure = amount (USD) × probability of late payment; "
                  "an expected amount, not a loss")

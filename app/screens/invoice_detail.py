@@ -153,6 +153,7 @@ def render(data: dict) -> None:
         st.caption(f"{C.TAG_CAD} at {data['cad_to_usd']} USD per CAD.")
 
     st.subheader("Assessment")
+    st.markdown(f"{C.coloured(row['label'])} · {C.coloured(row['action'])}", unsafe_allow_html=True)
     st.markdown(
         f"- Probability of late payment: **{row['probability']:.3f}** (an estimate, not a guarantee)\n"
         f"- Label: **{row['label']}**\n"
@@ -160,7 +161,8 @@ def render(data: dict) -> None:
         + (f" ({row['action_reason']})" if row["action_reason"] else "") + "\n"
         f"- Exposure (amount × probability): {C.money(row['exposure'])} USD\n"
         f"- Model: Stage 1, logistic regression\n"
-        f"- Assessed as of the posting date ({row['posting_date']:%b %d, %Y}); scored at {sc['scored_at']}"
+        f"- Assessed as of the posting date ({row['posting_date']:%b %d, %Y}); scored at {sc['scored_at']}",
+        unsafe_allow_html=True,
     )
     if not S.cutoffs_at_default(ss):
         st.caption(C.FAIRNESS_CAPTION)

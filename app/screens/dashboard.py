@@ -41,10 +41,12 @@ def render(data: dict) -> None:
 
     # Summary (business req. 5A)
     st.subheader("Summary")
+    st.markdown(C.band_card_css(), unsafe_allow_html=True)
     cols = st.columns(3)
     for col, band in zip(cols, ("high", "medium", "low")):
-        col.metric(f"{C.LABELS[band]}: invoices", s[band]["count"])
-        col.caption(f"Total invoice value: {C.money(s[band]['value'])} USD")
+        with col.container(key=f"band_{band}"):
+            st.metric(f"{C.LABELS[band]}: invoices", s[band]["count"])
+            st.caption(f"Total invoice value: {C.money(s[band]['value'])} USD")
     cols = st.columns(3)
     cols[0].metric("Total outstanding invoice value (USD)", C.money(s["total_value"]))
     cols[1].metric("Estimated late-payment exposure (USD)", C.money(s["total_exposure"]))
