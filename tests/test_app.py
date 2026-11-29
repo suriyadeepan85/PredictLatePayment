@@ -699,7 +699,7 @@ def test_a16_not_reliable_exactly_when_interval_includes_zero():
                              (0.01, 0.1, False), (-0.1, -0.01, False)]:
         assert ME.interval_includes_zero({"ci_low": lo, "ci_high": hi}) is expected
     assert ME.practical_line(M["b_vs_a"], 121) == (
-        "In practice: Model B finds 2 more late invoices than Model A in its riskiest 20% "
+        "In practice: history plus notes finds 2 more late invoices than history only in its riskiest 20% "
         "on the same 121 invoices.")
     assert "1 fewer late invoice " in ME.practical_line({"late_caught_diff": -1}, 269)
 
@@ -1026,8 +1026,8 @@ def test_t023_m1_synthetic_caption_directly_above_every_stage2_result():
     for reviewers" (spec 11.6); the caption is still the element directly above the Model B
     block, the A vs B table and Model B's calibration table, and it is also shown outside the
     expander at the top of the IBM-set evidence page."""
-    assert C.STAGE2_SYNTHETIC == ("Stage 2 figures use synthetic notes anchored to real dispute "
-                                  "events; the gain is an upper bound.")
+    assert C.STAGE2_SYNTHETIC == ("10-day check figures use synthetic notes anchored to real "
+                                  "dispute events; the gain is an upper bound.")
     at = evidence_page("ibm_set")
     assert any(C.STAGE2_SYNTHETIC in v for _, v in _visible(at))
     vis = _in_expander(at, C.TECH_DETAILS)
@@ -1248,18 +1248,19 @@ def test_t028_b_vs_a_reliability_ceiling_and_notes():
     assert t.loc["AUC", "Difference (percentage points)"] == "+3.4 pp"
     assert t.loc["AUC", "95% interval"] == "+0.005 to +0.066 (+0.5 pp to +6.6 pp)"
     assert ME.test_practical_line(E["b_vs_a"], 200, 80) == (
-        "In practice: Model B finds 3 more late invoices than Model A in its riskiest 20% on the "
-        "same 200 invoices (27 against 24 of 80 late). This difference is not statistically "
+        "In practice: history plus notes finds 3 more late invoices than history only in its "
+        "riskiest 20% on the same 200 invoices (27 against 24 of 80 late). This difference is not statistically "
         "reliable.")
     assert ME.ceiling_line(E) == (
-        "Share of the ceiling's gain that Model B recovers, (B minus A) ÷ (ceiling minus A); the "
-        "ceiling model is given the real Disputed flag and is for evaluation only (test AUC "
+        "Share of the evaluation-only reference model's gain that Model B recovers, (B minus A) ÷ "
+        "(reference minus A); the evaluation-only reference model is given information the app "
+        "never sees and is for evaluation only (test AUC "
         "0.812): AUC 48.2%, PR-AUC 22.6%, top-20% capture 42.9%.")
     assert ME.d145_note(E, M) == (
-        "Model B's 'Likely late' line was set on validation data where 41% of invoices were late, "
-        "so on the test set it flags only 8.0%. It was not moved after seeing test results.")
+        "The 'Likely late' line for history plus notes (today's score) was set on validation data "
+        "where 41% of invoices were late, so on the test set it flags only 8.0%. It was not moved after seeing test results.")
     assert ME.d146_line(E) == (
-        "G3 accepted with a condition (D-146): two Stage 1 groups fail the fairness check; the app "
+        "Accepted with a condition: two invoice-day check groups fail our fairness rule; the app "
         "always routes them to review, never chase.")
     # the validation reading keeps its pre-T-028 wording
     assert ME.b_vs_a_table(M["b_vs_a"])["Reading"].tolist()[1] == ME.INTERVAL_EXCLUDES_ZERO
@@ -1277,8 +1278,8 @@ def test_t028_real_file_wording_from_its_values():
     assert ME.b_vs_a_table(real, ME.RELIABLE)["Reading"].tolist() == [
         ME.RELIABLE, ME.NOT_RELIABLE, ME.NOT_RELIABLE]
     assert ME.test_practical_line(real, 320, 115) == (
-        "In practice: Model B finds 3 more late invoices than Model A in its riskiest 20% on the "
-        "same 320 invoices (43 against 40 of 115 late). This difference is not statistically "
+        "In practice: history plus notes finds 3 more late invoices than history only in its "
+        "riskiest 20% on the same 320 invoices (43 against 40 of 115 late). This difference is not statistically "
         "reliable.")
     s1 = {"invoices": 12526, "top20": {"flagged": 2505.2, "late_in_top20": 1078,
                                        "late_total": 1690, "capture": 0.6379}}
@@ -1287,10 +1288,10 @@ def test_t028_real_file_wording_from_its_values():
         "the 12,526 invoices: 1,078 ÷ 1,690 = 63.8%.")
     assert ME.d145_note({"fairness": {"model_b": {"groups": {"c": {"ALL": {"flag_rate": 0.0844}}}}}},
                         {"model_b": {"actual_late_rate": 0.4498}}) == (
-        "Model B's 'Likely late' line was set on validation data where 45% of invoices were late, "
-        "so on the test set it flags only 8.4%. It was not moved after seeing test results.")
+        "The 'Likely late' line for history plus notes (today's score) was set on validation data "
+        "where 45% of invoices were late, so on the test set it flags only 8.4%. It was not moved after seeing test results.")
     assert ME.d146_line({"fairness": {"stage1": {"review": ["a", "b", "c", "d", "e"]}}}) == (
-        "G3 accepted with a condition (D-146): five Stage 1 groups fail the fairness check; the "
+        "Accepted with a condition: five invoice-day check groups fail our fairness rule; the "
         "app always routes them to review, never chase.")
 
 

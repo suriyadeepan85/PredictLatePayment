@@ -167,7 +167,7 @@ def _detail_ibm(row, data: dict) -> None:
     st.markdown(_assessment_lines(row, f"({C.CURRENCY_NOT_STATED})") + "\n"
                 f"- Model: {C.MODEL_NAMES['model_b'] if bs else C.MODEL_NAMES['model_a']}")
     st.caption(f"The invoice-day score uses its saved cut-offs; today's score uses the cut-offs "
-               f"on Today's run. Actions follow D-102 with each model's own fairness table, "
+               f"on Today's run. Actions follow our fairness rule with each score's own fairness table, "
                f"checked at 20% flagged. Exposure: {C.CURRENCY_NOT_STATED}.")
     st.write(R.SAME_INVOICE)
     st.warning(R.wrong_way_sentence(R.gain_not_reliable(ME.load_metrics())))

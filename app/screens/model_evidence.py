@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
@@ -121,15 +122,17 @@ BASELINE_LINE = ("Baseline: \"late last time\" (a customer's last invoice was la
 NO_CUTOFF = "no cut-off"
 NOT_LOADED = "not loaded"
 # D-146 (owner, Nov 29). {n} is the number of REVIEW groups in the test fairness file.
-D146_LINE = ("G3 accepted with a condition (D-146): {n} Stage 1 groups fail the fairness check; "
+D146_LINE = ("Accepted with a condition: {n} invoice-day check groups fail our fairness rule; "
              "the app always routes them to review, never chase.")
 # D-145 (owner, Nov 29). {val_late}: Model B's validation late rate; {test_flag}: Model B's test
 # flag rate at that cut-off (fairness file, ALL row). Both read from the files.
-D145_NOTE = ("Model B's 'Likely late' line was set on validation data where {val_late} of "
+D145_NOTE = ("The 'Likely late' line for history plus notes (today's score) was set on validation "
+             "data where {val_late} of "
              "invoices were late, so on the test set it flags only {test_flag}. It was not moved "
              "after seeing test results.")
-CEILING_LINE = ("Share of the ceiling's gain that Model B recovers, (B minus A) ÷ (ceiling minus A); "
-                "the ceiling model is given the real Disputed flag and is for evaluation only "
+CEILING_LINE = ("Share of the evaluation-only reference model's gain that Model B recovers, "
+                "(B minus A) ÷ (reference minus A); the evaluation-only reference model is given "
+                "information the app never sees and is for evaluation only "
                 "(test AUC {auc}): AUC {r_auc}, PR-AUC {r_pr}, top-20% capture {r_top}.")
 XGB_TEST_LINE = ("On the test set: XGBoost AUC {x_auc} against {l_auc} for logistic regression; "
                  "top-20% capture {x_top} against {l_top}. The app's choice was made on validation "
@@ -315,11 +318,12 @@ def practical_line(b_vs_a: dict, invoices) -> str:
     n = float(n)
     on = f" on the same {count(invoices)} invoices" if invoices is not None else ""
     if n == 0:
-        return f"In practice: Model B and Model A find the same number of late invoices in their riskiest 20%{on}."
+        return ("In practice: history plus notes and history only find the same number of late "
+                f"invoices in their riskiest 20%{on}.")
     word = "more" if n > 0 else "fewer"
     noun = "invoice" if abs(n) == 1 else "invoices"
-    return (f"In practice: Model B finds {count(abs(n))} {word} late {noun} than Model A in its "
-            f"riskiest 20%{on}.")
+    return (f"In practice: history plus notes finds {count(abs(n))} {word} late {noun} than "
+            f"history only in its riskiest 20%{on}.")
 
 
 def runs_low(r: dict) -> bool:
@@ -421,12 +425,16 @@ def fairness_table(f: dict) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def integrity_rows(entry: dict) -> pd.DataFrame:
+def integrity_rows(entry: dict, test_status: str | None = None) -> pd.DataFrame:
+    """``test_status``: the Evaluator file's status, shown in place of the stored validation-time
+    "not yet evaluated" once the test file exists (QA T-032 m2)."""
     rows = []
     for k, label in INTEGRITY_FIELDS:
         if k not in entry:
             continue
         v = entry[k]
+        if k == "test_set_status" and test_status:
+            v = test_status
         if isinstance(v, dict):
             v = "; ".join(f"{kk}: {vv}" for kk, vv in v.items())
         rows.append({"Item": label, "Value": str(v)})
@@ -737,7 +745,15 @@ def _fairness_tables(fair: dict, label: str, keys=tuple(FAIRNESS_TABLES)) -> Non
         _table(fairness_table(f))
 
 
-def _integrity_groups(metrics: dict, keys) -> None:
+def evaluator_test_status(evaluation: dict | None) -> str | None:
+    """The Evaluator file's own test-set status (verdict.test_set_use), else the done line."""
+    if not test_ready(evaluation):
+        return None
+    use = ((evaluation.get("verdict") or {}).get("test_set_use"))
+    return f"{use}; {TEST_DONE}" if use else TEST_DONE
+
+
+def _integrity_groups(metrics: dict, keys, test_status: str | None = None) -> None:
     integrity = metrics.get("integrity") or {}
     names = {**STAGES, "stage1_xgboost": "Stage 1: XGBoost (comparison only)"}
     for key in keys:
@@ -745,7 +761,7 @@ def _integrity_groups(metrics: dict, keys) -> None:
         if not entry:
             continue
         with _group(names.get(key, key)):
-            _table(integrity_rows(entry).map(C.plain))
+            _table(integrity_rows(entry, test_status).map(C.plain))
             lims = entry.get("limitations") or []
             if lims:
                 st.markdown("**Limitations**\n" + "\n".join(f"- {C.plain(x)}" for x in lims))
@@ -760,11 +776,18 @@ MODEL_VERSIONS_BY_SET = {"invoice_set": (("stage1", "Stage 1 logistic"), ("stage
                          "ibm_set": (("model_a", "Model A"), ("model_b", "Model B"), ("ceiling", "Ceiling"))}
 
 
+def _no_flag_count(text: str) -> str:
+    """The Evaluator's population line counts the hidden dispute flag ("102 disputed"); the
+    word and its count stay off every screen (QA T-032 m1 test)."""
+    return re.sub(r";\s*[\d,]+ disputed", "", text)
+
+
 def test_integrity_rows_for(evaluation: dict, ds: str) -> pd.DataFrame:
     """The test integrity fields and model versions of one dataset, in plain words."""
     ig = evaluation.get("integrity") or {}
     labels = dict(TEST_INTEGRITY_FIELDS)
-    rows = [{"Item": labels[k], "Value": C.plain(ig[k])} for k in TEST_INTEGRITY_BY_SET[ds] if k in ig]
+    rows = [{"Item": labels[k], "Value": _no_flag_count(C.plain(ig[k]))}
+            for k in TEST_INTEGRITY_BY_SET[ds] if k in ig]
     for key, name in MODEL_VERSIONS_BY_SET[ds]:
         mv = (evaluation.get(key) or {}).get("model_version") or {}
         if mv.get("bundle_sha256"):
@@ -869,7 +892,8 @@ def _render_test(data: dict, metrics: dict | None, evaluation: dict, ds: str) ->
     with _group(TEST_LABEL):
         _table(test_integrity_rows_for(evaluation, ds))
     if metrics:
-        _integrity_groups(metrics, keys + (("stage1_xgboost",) if not ibm else ()))
+        _integrity_groups(metrics, keys + (("stage1_xgboost",) if not ibm else ()),
+                          evaluator_test_status(evaluation))
 
 
 def _render_validation(data: dict, metrics: dict | None, ds: str) -> None:

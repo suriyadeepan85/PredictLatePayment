@@ -34,7 +34,7 @@ TAG_WHATIF = "What-if (hypothetical)"
 TAG_CAD = "CAD converted"
 MASKED_LINE = "All data is public or synthetic; customer names are masked."
 # Contract section 6 rule 8 (review T-022 M1): shown in view above every Stage 2 result.
-STAGE2_SYNTHETIC = ("Stage 2 figures use synthetic notes anchored to real dispute events; "
+STAGE2_SYNTHETIC = ("10-day check figures use synthetic notes anchored to real dispute events; "
                     "the gain is an upper bound.")
 
 LABELS = {"high": "Likely late", "medium": "Watch", "low": "Likely on time"}

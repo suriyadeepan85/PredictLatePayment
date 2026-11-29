@@ -582,8 +582,6 @@ def test_no_names_or_customer_numbers_on_real_screens(sess):
 
 
 @real
-@pytest.mark.xfail(strict=True, reason="QA T-032 defect m1: the ceiling line on the IBM-set evidence page "
-                   "(technical details) says 'the real Disputed flag' when the Evaluator file is present")
 def test_disputed_word_outside_note_bodies(sess):
     """Stricter than T-021's scan: the word 'disputed' / 'Disputed' (the hidden flag) may appear
     on a page only inside a shown note body or in the spec-approved dispute-status wording."""
@@ -672,8 +670,6 @@ def test_technical_details_expander_collapsed_and_dataset_scoped(sess):
 
 
 @real
-@pytest.mark.xfail(strict=True, reason="QA T-032 defect M1: old names and record IDs (Stage 1, G3, D-146, D-102) "
-                   "show outside the technical-details expander (spec 11.1 'names everywhere', 11.8)")
 def test_old_names_and_record_ids_stay_inside_technical_details(sess):
     bad = {}
     for page, t in sess["outside"].items():

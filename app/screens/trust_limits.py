@@ -52,9 +52,9 @@ def fairness_line(evaluation: dict | None, data: dict, ds: str) -> str:
         else (data.get("fairness") or {}).get("model_b")
     n = ME.review_count(fair or {})
     if n == 0:
-        return ("Fairness checked (D-102): no group fails the check, so no group is routed to "
-                "review by the fairness rule.")
-    return (f"Fairness checked (D-102): {ME.NUMBER_WORDS.get(n, n)} groups fail the check; the "
+        return ("Fairness checked: no group fails the check, so no group is routed to "
+                "review by our fairness rule.")
+    return (f"Fairness checked: {ME.NUMBER_WORDS.get(n, n)} groups fail the check; the "
             "app always routes them to review, never chase.")
 
 
@@ -70,7 +70,7 @@ def render(data: dict, ds: str) -> None:
     st.subheader("Fairness checked")
     st.write(fairness_line(evaluation, data, ds))
     st.caption("A group fails when its false alarms are more than 1.25 times the overall rate and "
-               "it is flagged more than 1.25 times as often as it really pays late (D-102).")
+               "it is flagged more than 1.25 times as often as it really pays late (our fairness rule).")
 
     st.subheader("A person approves every message")
     st.write(D.NOTICE)
