@@ -27,11 +27,13 @@ def _back():
 
 
 def _invoice_for_draft(row) -> dict:
+    """The invoice as the customer sees it: its own amount and currency, never the USD
+    conversion used for exposure (QA T-021 m1)."""
     return {
         "invoice_id": row["invoice_id"],
         "customer": row["customer"],
-        "amount": round(float(row["amount_usd"]), 2),
-        "currency": "USD",
+        "amount": round(float(row["amount"]), 2),
+        "currency": str(row["currency"]).upper(),
         "due_date": row["due_date"].isoformat(),
         "band": row["band"],
         "label": row["label"],
@@ -40,15 +42,31 @@ def _invoice_for_draft(row) -> dict:
     }
 
 
+def state_currency(d: dict | None, invoice: dict) -> dict | None:
+    """The draft module writes any currency other than USD as "currency not stated". For an
+    invoice-set invoice whose currency is known (CAD), name it with the invoice's own amount
+    (QA T-021 m1). IBM-set drafts ("currency not stated") are left as they are."""
+    cur = str(invoice.get("currency", "")).upper()
+    if not d or not d.get("text") or cur in ("", "USD", C.CURRENCY_NOT_STATED.upper()):
+        return d
+    amt = f"{float(invoice['amount']):,.2f}"
+    return {**d, "text": d["text"].replace(f"{amt} (currency not stated)", f"{cur} {amt}")}
+
+
+def draft_for(mod, invoice: dict, drafts_used: int) -> dict | None:
+    try:
+        d = mod.draft(invoice, drafts_used=drafts_used)
+    except TypeError:          # a draft(invoice) without the optional count
+        d = mod.draft(invoice)
+    return state_currency(d, invoice)
+
+
 def _make_draft(invoice: dict):
     ss = st.session_state
     mod = outreach_module()
     if mod is None or S.drafts_left(ss) <= 0:
         return
-    try:
-        d = mod.draft(invoice, drafts_used=ss["drafts_used"])
-    except TypeError:          # a draft(invoice) without the optional count
-        d = mod.draft(invoice)
+    d = draft_for(mod, invoice, ss["drafts_used"])
     if d and d.get("text"):
         S.count_draft(ss)
         ss["current_draft"] = {**d, "invoice_id": d.get("invoice_id", invoice["invoice_id"]),

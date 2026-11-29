@@ -680,3 +680,167 @@ def test_d140_calibration_sentence_limits():
     assert "run a little low" not in ME.calibration_line(cal(100, 0.75, 0.80))
     # fixture file: no group qualifies (Model B 0.7-0.8 has 12 invoices)
     assert "run a little low" not in page_text(evidence_page())
+
+
+# ---------------------------------------------------------------- T-023: review T-022 and QA T-021 fixes
+
+def _visible(at: AppTest) -> list[tuple[str, str]]:
+    """(element type, text) of every element on the main page that is not inside an expander,
+    in page order."""
+    out: list[tuple[str, str]] = []
+
+    def walk(node, in_expander: bool):
+        kids = getattr(node, "children", None)
+        if isinstance(kids, dict):
+            inside = in_expander or getattr(node, "type", "") == "expander"
+            for k in sorted(kids):
+                walk(kids[k], inside)
+            return
+        if not in_expander:
+            out.append((str(getattr(node, "type", "")), str(getattr(node, "value", ""))))
+
+    walk(at.main, False)
+    return out
+
+
+def test_t023_m1_synthetic_caption_in_view_above_every_stage2_result():
+    """Review T-022 M1 (contract 6 rule 8): on the evidence page the caption is rendered outside
+    any expander, directly above the Model B block, the A vs B table and the Model B and Model A
+    calibration tables."""
+    assert C.STAGE2_SYNTHETIC == ("Stage 2 figures use synthetic notes anchored to real dispute "
+                                  "events; the gain is an upper bound.")
+    vis = _visible(evidence_page())
+    caps = [i for i, (_, v) in enumerate(vis) if C.STAGE2_SYNTHETIC in v]
+
+    def first(pred):
+        return next(i for i, (t, v) in enumerate(vis) if pred(t, v))
+
+    b_block = first(lambda t, v: v == f"**{ME.STAGES['model_b']}**")
+    a_block = first(lambda t, v: v == f"**{ME.STAGES['model_a']}**")
+    bva_head = first(lambda t, v: v == "Does Stage 2 add value?")
+    cal_head = first(lambda t, v: v.startswith("Calibration"))
+    cal_b = first(lambda t, v: v.startswith(f"**{ME.STAGES['model_b']}** (fold:"))
+    cal_a = first(lambda t, v: v.startswith(f"**{ME.STAGES['model_a']}** (fold:"))
+    for block in (b_block, a_block, cal_b, cal_a):
+        assert block - 1 in caps, vis[block]                 # the element right above it
+    assert any(bva_head < c < cal_head for c in caps)        # above the A vs B table
+    assert C.TAG_ACTUAL in [v for _, v in vis]               # Stage 1 tagged as actual data
+
+
+def test_t023_m1_whatif_label_says_synthetic_notes_and_names_folds():
+    """Review T-022 M1 and m-R4 on the Stage 2 screen, outside any expander."""
+    at = stage2_page(dt.date(2020, 3, 1))
+    vis = [v for _, v in _visible(at)]
+    label = next(v for v in vis if R.UPPER_BOUND in v)
+    assert "synthetic notes" in label.lower()
+    assert any("folds 2 to 4, average of 5 note generations" in v for v in vis)
+
+
+def test_t023_qa_m1_stage1_cad_draft_on_screen_states_cad_amount():
+    at = login(new_app())
+    at.session_state["stage1_date"] = dt.date(2020, 3, 31)
+    at.session_state["stage1_picker"] = dt.date(2020, 3, 31)
+    at.session_state["selected_invoice"] = "1001"
+    at = go(at, "Invoice detail")
+    at.button(key="draft_btn").click().run()
+    assert not at.exception
+    text = at.session_state["draft_text"]
+    assert "CAD 1,000.00" in text and "750.00" not in text and "currency not stated" not in text
+    from app.screens import invoice_detail as D
+    d = {"text": "Amount: 980.00 (currency not stated)"}
+    assert D.state_currency(d, {"amount": 980.0, "currency": C.CURRENCY_NOT_STATED}) == d
+    assert D.state_currency({"text": "USD 5.00"}, {"amount": 5.0, "currency": "USD"})["text"] == "USD 5.00"
+
+
+def test_t023_qa_m2_notes_checked_at_startup(monkeypatch, tmp_path):
+    """Spec 4.7: the notes file is checked when the data loads, before any Stage 2 page."""
+    monkeypatch.setenv("NOTES_PATH", str(tmp_path / "ok" / "notes_masked.csv"))
+    fake_predict.NOTES_LOADED.clear()
+    at = login(new_app())                                     # lands on "Start here"
+    assert at.session_state["page"] == "Start here"
+    assert fake_predict.NOTES_LOADED == [(str(tmp_path / "ok" / "notes_masked.csv"), "fixture-notes-sha")]
+
+    def refuse(path, sha):
+        raise ValueError("notes_masked.csv SHA-256 differs from manifest.json")
+    monkeypatch.setenv("NOTES_PATH", str(tmp_path / "bad" / "notes_masked.csv"))
+    monkeypatch.setattr(fake_predict, "load_notes", refuse)
+    at = login(new_app())
+    assert not at.exception
+    assert any("Notes file refused at start-up (ValueError)" in str(w.value) for w in at.sidebar.warning)
+    at.session_state["stage2_date"] = dt.date(2020, 3, 1)
+    at.session_state["stage2_picker"] = dt.date(2020, 3, 1)
+    at = go(at, "Stage 2 re-check")
+    assert "History plus notes cannot be scored: ValueError." in texts(at)
+    assert not [c for c in fake_predict.CALLS if c[0] == "model_b"]
+
+
+def test_t023_qa_m5_one_source_for_the_test_period_start():
+    assert C.stage2_test_start({}) == dt.date(2013, 7, 1)
+    assert C.stage2_test_start({"stage2_test_start": "2013-08-01"}) == dt.date(2013, 8, 1)
+    assert C.stage2_test_start({"test_start": "2013-08-01"}) == dt.date(2013, 7, 1)   # one key only
+    from src.data.load import CUT_B
+    assert pd.Timestamp(C.STAGE2_TEST_START) == CUT_B
+    hits = [p for p in (ROOT / "app").rglob("*.py") if p.name != "precompute.py"
+            and ("2013-07-01" in p.read_text(encoding="utf-8") or "2013, 7, 1" in p.read_text(encoding="utf-8"))]
+    assert hits == [ROOT / "app" / "screens" / "common.py"]
+
+
+def test_t023_m_r3_fallback_is_d141_first_clause():
+    d141 = ("Notes can move a single invoice's score the wrong way; on the evidence page, the gain "
+            "from notes is not statistically reliable.")
+    assert R.WRONG_WAY == d141
+    assert R.WRONG_WAY_SHORT == d141.split(";")[0] + "."
+    assert d141.startswith(R.WRONG_WAY_SHORT[:-1])
+    exc = {"includes_zero": False}
+    assert R.wrong_way_sentence(R.gain_not_reliable({"b_vs_a": {"auc": exc}})) == R.WRONG_WAY_SHORT
+
+
+def test_t023_m_r6_missing_currency_or_rate_warns(tmp_path):
+    import shutil
+    d = tmp_path / "data"
+    shutil.copytree(S.app_data_dir(), d)
+    rows = pd.read_parquet(d / "stage1_rows.parquet")
+    cur = next(c for c in ("currency", "invoice_currency") if c in rows.columns)
+    rows.drop(columns=cur).to_parquet(d / "stage1_rows.parquet")
+    t = json.loads((d / "thresholds.json").read_text())
+    t.pop("cad_to_usd")
+    (d / "thresholds.json").write_text(json.dumps(t))
+    out = C.load_app_data(str(d))
+    assert C.WARN_NO_CURRENCY_COLUMN in out["warnings"] and C.WARN_NO_RATE in out["warnings"]
+    assert out["cad_to_usd"] == C.CAD_TO_USD_FALLBACK
+    # blank currency values: counted and warned
+    rows2 = pd.read_parquet(S.app_data_dir() / "stage1_rows.parquet")
+    rows2.loc[rows2.index[:2], cur] = None
+    w: list = []
+    view = C.canonical_stage1(rows2, w)
+    assert w == [C.warn_missing_currency(2)] and set(view["currency"].iloc[:2]) == {"USD"}
+    assert C.load_app_data(str(S.app_data_dir()))["warnings"] == []
+
+
+def test_t023_m_r6_warning_is_visible_on_screen(monkeypatch, tmp_path):
+    import shutil
+    d = tmp_path / "data"
+    shutil.copytree(S.app_data_dir(), d)
+    t = json.loads((d / "thresholds.json").read_text())
+    t.pop("cad_to_usd")
+    (d / "thresholds.json").write_text(json.dumps(t))
+    monkeypatch.setenv("APP_DATA_DIR", str(d))
+    at = go(login(new_app()), "Dashboard")
+    assert C.WARN_NO_RATE in [str(w.value) for w in at.warning]
+
+
+def test_t023_m_r7_stage1_scores_shared_across_sessions(monkeypatch, tmp_path):
+    """A second session reuses the Stage 1 scores (keyed on the data and model hashes)."""
+    import shutil
+    d = tmp_path / "data"
+    shutil.copytree(S.app_data_dir(), d)
+    rows = pd.read_parquet(d / "stage1_rows.parquet")
+    rows.attrs["t023"] = str(tmp_path)                  # a data file no other test has scored
+    rows.to_parquet(d / "stage1_rows.parquet")
+    monkeypatch.setenv("APP_DATA_DIR", str(d))
+    fake_predict.CALLS.clear()
+    a = go(login(new_app()), "Dashboard")
+    assert [c for c in fake_predict.CALLS if c[0] == "stage1"] == [("stage1", len(rows))]
+    b = go(login(new_app()), "Dashboard")                    # a new session
+    assert [c for c in fake_predict.CALLS if c[0] == "stage1"] == [("stage1", len(rows))]
+    assert a.session_state["stage1_scores"]["scored_at"] == b.session_state["stage1_scores"]["scored_at"]

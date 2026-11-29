@@ -93,12 +93,8 @@ def test_qa_a18_first_three_sorted_rows_highlighted_on_screen(monkeypatch, tmp_p
     assert v["Invoice ID"].tolist()[:3] == ["1002", "1003", "1001"]
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT T-021-m1: a Stage 1 draft for a CAD invoice states the "
-                                       "USD-converted amount as 'USD 750.00' instead of the invoice's own "
-                                       "CAD 1,000.00 (app/screens/invoice_detail.py _invoice_for_draft). "
-                                       "Not reachable on the real files today: every CAD invoice is CA02, "
-                                       "which is REVIEW, so no CAD draft is offered")
 def test_qa_a8_stage1_cad_draft_names_the_invoice_amount(monkeypatch, tmp_path):
+    """Was DEFECT T-021-m1 (strict xfail); fixed in T-023: the draft states the invoice's own CAD amount."""
     from app.screens import invoice_detail as D
     from app import outreach
     _fixture_env(monkeypatch, tmp_path)
@@ -108,9 +104,10 @@ def test_qa_a8_stage1_cad_draft_names_the_invoice_amount(monkeypatch, tmp_path):
                         d["cad_to_usd"], d["fairness"]["stage1"]["groups"])
     row = df[df["invoice_id"] == "1001"].iloc[0]          # CAD 1,000.00, high, chase
     assert row["action"] == C.ACTION_CHASE and row["band"] == "high"
-    out = outreach.draft(D._invoice_for_draft(row))
+    out = D.draft_for(outreach, D._invoice_for_draft(row), 0)
     assert "USD 750.00" not in out["text"]
-    assert "1,000.00" in out["text"]
+    assert "CAD 1,000.00" in out["text"]
+    assert "currency not stated" not in out["text"]
 
 
 def test_qa_stage2_draft_shows_nothing_is_sent(monkeypatch, tmp_path):

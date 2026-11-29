@@ -8,6 +8,8 @@ Rules kept here (specs/agents/app_engineer.md section 3):
 from __future__ import annotations
 
 import datetime as dt
+import functools
+import hashlib
 import importlib
 import json
 import os
@@ -29,6 +31,9 @@ TAG_SYNTHETIC = "Synthetic"
 TAG_WHATIF = "What-if (hypothetical)"
 TAG_CAD = "CAD converted"
 MASKED_LINE = "All data is public or synthetic; customer names are masked."
+# Contract section 6 rule 8 (review T-022 M1): shown in view above every Stage 2 result.
+STAGE2_SYNTHETIC = ("Stage 2 figures use synthetic notes anchored to real dispute events; "
+                    "the gain is an upper bound.")
 
 LABELS = {"high": "Likely late", "medium": "Watch", "low": "Likely on time"}
 BAND_ORDER = {"high": 0, "medium": 1, "low": 2}
@@ -86,22 +91,69 @@ def _to_date(value) -> dt.date:
     return pd.Timestamp(value).date()
 
 
-def canonical_stage1(rows: pd.DataFrame) -> pd.DataFrame:
-    """Rename stage1_rows columns to the names the screens use."""
+CAD_TO_USD_FALLBACK = 0.75     # A-009; used only with a visible warning (review T-022 m-R6)
+WARN_NO_CURRENCY_COLUMN = ("stage1_rows.parquet has no currency column: every amount is shown as "
+                           "USD, so CAD invoices may be misstated. Re-run precompute.")
+WARN_NO_RATE = (f"thresholds.json has no cad_to_usd rate: CAD amounts use {CAD_TO_USD_FALLBACK} "
+                "USD per CAD. Re-run precompute.")
+
+
+def warn_missing_currency(n: int) -> str:
+    return (f"{n:,} invoices have no currency in stage1_rows.parquet and are shown as USD, so "
+            "they may be misstated. Re-run precompute.")
+
+
+def canonical_stage1(rows: pd.DataFrame, warnings: list | None = None) -> pd.DataFrame:
+    """Rename stage1_rows columns to the names the screens use. A missing currency is shown
+    as USD only with a warning appended to ``warnings`` (review T-022 m-R6)."""
+    warnings = warnings if warnings is not None else []
     out = pd.DataFrame(index=rows.index)
     for name, aliases in STAGE1_ALIASES.items():
         col = next((a for a in aliases if a in rows.columns), None)
         if col is None:
             if name == "currency":
                 out[name] = "USD"
+                warnings.append(WARN_NO_CURRENCY_COLUMN)
                 continue
             raise AppDataError(f"stage1_rows.parquet has no column for '{name}' (tried {aliases})")
         out[name] = rows[col]
     out["invoice_id"] = out["invoice_id"].astype(str)
     out["posting_date"] = pd.to_datetime(out["posting_date"]).dt.date
     out["due_date"] = pd.to_datetime(out["due_date"]).dt.date
-    out["currency"] = out["currency"].astype(str).str.upper()
+    blank = out["currency"].isna() | out["currency"].astype(str).str.strip().eq("")
+    if blank.any():
+        warnings.append(warn_missing_currency(int(blank.sum())))
+        out.loc[blank, "currency"] = "USD"
+    out["currency"] = out["currency"].astype(str).str.strip().str.upper()
     return out
+
+
+@functools.lru_cache(maxsize=32)
+def _file_sha256_cached(path: str, mtime_ns: int, size: int) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def file_sha256(path) -> str:
+    """SHA-256 of a file, re-read only when its size or modification time changes; "" if absent."""
+    p = Path(path)
+    if not p.exists():
+        return ""
+    st_ = p.stat()
+    return _file_sha256_cached(str(p.resolve()), st_.st_mtime_ns, st_.st_size)
+
+
+def stage1_model_key(manifest: dict | None) -> str:
+    """Cache key part for the Stage 1 bundle: the bundle file's SHA-256 if it is on disk,
+    else the hash recorded in manifest.json, else the model folder path."""
+    sha = file_sha256(S.model_dir() / "stage1_logistic.joblib")
+    if sha:
+        return sha
+    rec = ((manifest or {}).get("bundles_sha256") or {}).get("stage1_logistic")
+    return str(rec or S.model_dir())
 
 
 def load_app_data(data_dir: str) -> dict:
@@ -115,7 +167,8 @@ def load_app_data(data_dir: str) -> dict:
     rows = pd.read_parquet(d / "stage1_rows.parquet")
     manifest = _read_json(d / "manifest.json")
     first = manifest.get("first_replay_posting_date")
-    view = canonical_stage1(rows)
+    warnings: list[str] = []
+    view = canonical_stage1(rows, warnings)
     if first is None:
         raise AppDataError("manifest.json has no first_replay_posting_date")
     stage2 = pd.read_parquet(d / "stage2_rows.parquet") if (d / "stage2_rows.parquet").exists() else None
@@ -127,6 +180,11 @@ def load_app_data(data_dir: str) -> dict:
         dates = test["stage2_date"] if len(test) else stage2["stage2_date"]
         stage2_default = _to_date(pd.to_datetime(dates).min())
     thresholds = _read_json(d / "thresholds.json")
+    if thresholds.get("cad_to_usd") is None:
+        warnings.append(WARN_NO_RATE)
+        rate = CAD_TO_USD_FALLBACK
+    else:
+        rate = float(thresholds["cad_to_usd"])
     return {
         "stage1_rows": rows,
         "stage1_view": view,
@@ -136,24 +194,26 @@ def load_app_data(data_dir: str) -> dict:
         "thresholds": thresholds,
         "manifest": manifest,
         "first_replay": _to_date(first),
-        "cad_to_usd": float(thresholds.get("cad_to_usd", 0.75)),
+        "cad_to_usd": rate,
+        "warnings": warnings,
+        "stage1_rows_sha256": file_sha256(d / "stage1_rows.parquet"),
     }
 
 
 # ---------------------------------------------------------------- Stage 2 (3.6; D-137, A-010)
 
-STAGE2_TEST_START = "2013-07-01"     # D-137: first test-period invoice date of the IBM set
-STAGE2_TEST_KEYS = ("stage2_test_start", "test_boundary", "test_start")   # manifest override
+# D-137 test-period boundary of the IBM set. One source (review T-022 / QA T-021 m5): the
+# manifest's ``stage2_test_start`` when precompute writes it, else this constant (equal to
+# src/data/load.py CUT_B, D-068). No other app file holds the date.
+STAGE2_TEST_START = "2013-07-01"
+STAGE2_TEST_KEY = "stage2_test_start"
 CURRENCY_NOT_STATED = "currency not stated"
 
 
 def stage2_test_start(manifest: dict | None) -> dt.date:
-    """Test-period boundary: the manifest's value if it holds one, else D-137's date."""
-    for k in STAGE2_TEST_KEYS:
-        v = (manifest or {}).get(k)
-        if v:
-            return _to_date(v)
-    return _to_date(STAGE2_TEST_START)
+    """Test-period boundary: the manifest's value if it holds one, else STAGE2_TEST_START."""
+    v = (manifest or {}).get(STAGE2_TEST_KEY)
+    return _to_date(v) if v else _to_date(STAGE2_TEST_START)
 
 
 def stage2_test_rows(rows: pd.DataFrame, manifest: dict | None) -> pd.DataFrame:
@@ -324,12 +384,20 @@ def reasons_by_group(reasons: list | None) -> dict:
     return groups
 
 
+def stage1_scores_now(rows: pd.DataFrame) -> tuple[pd.DataFrame, dict, str]:
+    """score("stage1", rows) with the time it was scored."""
+    scores, reasons = score_stage1(rows)
+    return scores, reasons, dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+
+
 def session_scores(ss, data: dict) -> dict:
-    """Stage 1 scores, computed once per session (3.3: sliders never rescore)."""
+    """Stage 1 scores, fixed for the session (3.3: sliders never rescore). The app passes
+    ``data["stage1_scorer"]``, a process-wide cache keyed on the data and model hashes
+    (review T-022 m-R7), so a new session does not rescore; without it, score here."""
     if "stage1_scores" not in ss:
-        scores, reasons = score_stage1(data["stage1_rows"])
-        ss["stage1_scores"] = {"scores": scores, "reasons": reasons,
-                               "scored_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M")}
+        scorer = data.get("stage1_scorer") or (lambda: stage1_scores_now(data["stage1_rows"]))
+        scores, reasons, scored_at = scorer()
+        ss["stage1_scores"] = {"scores": scores, "reasons": reasons, "scored_at": scored_at}
     return ss["stage1_scores"]
 
 

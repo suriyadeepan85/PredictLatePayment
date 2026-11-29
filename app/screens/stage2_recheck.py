@@ -25,11 +25,13 @@ from app.screens import model_evidence as ME
 # ---------------------------------------------------------------- wording (spec 3.6 and T-019 brief, verbatim)
 
 SAME_INVOICE = "Both scores are for the same IBM-set invoice, never the invoice set."
-# D-141: one wrong-way sentence. The second clause shows only while every Model A vs
-# Model B interval in metrics.json includes zero, so the claim matches the evidence page.
-WRONG_WAY_FIRST = "Notes can move a single invoice's score the wrong way"
-WRONG_WAY_SECOND = "on the evidence page, the gain from notes is not statistically reliable"
-WRONG_WAY = f"{WRONG_WAY_FIRST}; {WRONG_WAY_SECOND}."
+# D-141 (APPROVED): one wrong-way sentence, held once, verbatim. The fallback is never new
+# wording: it is D-141's first clause alone, shown only if some stored Model A vs Model B
+# interval excludes zero, so the page never claims "not statistically reliable" against the
+# evidence page (review T-022 m-R3).
+WRONG_WAY = ("Notes can move a single invoice's score the wrong way; on the evidence page, the "
+             "gain from notes is not statistically reliable.")
+WRONG_WAY_FIRST, WRONG_WAY_SECOND = WRONG_WAY[:-1].split("; ", 1)
 WRONG_WAY_SHORT = f"{WRONG_WAY_FIRST}."
 YES_HEADING = "Signals that read yes"
 NO_YES_SIGNAL = "No signal reads yes"
@@ -39,6 +41,12 @@ MOVED_CAPTION = ("Factors from the notes that raised the History plus notes esti
 NOTE_LABEL = "Synthetic note, anchored to a real dispute event"
 UPPER_BOUND = ("Upper bound: the value of knowing early that a dispute was logged, read by a "
                "near-perfect rules-based reader. Validation on the training period.")
+# Shown with the upper-bound label (review T-022 M1, contract 6 rule 8).
+WHATIF_SYNTHETIC = "Synthetic notes, anchored to real dispute events."
+# The what-if curve's folds (review T-022 m-R4; whatif.json "evaluation", D-112).
+WHATIF_FOLDS = ("Figures: validation folds 2 to 4, average of 5 note generations. The Model "
+                "evidence page shows the last fold (fold 4, one note generation) alone, so its "
+                "AUCs differ from these.")
 QUEUE_STATUS = "Re-check due; unpaid on its Stage 2 date"
 COL_A = "History only"
 COL_B = "History plus notes"
@@ -234,7 +242,8 @@ def _whatif_panel(w: dict | None) -> None:
     if not w:
         st.info("The what-if figures are not available (whatif.json is missing).")
         return
-    st.markdown(f"**{UPPER_BOUND}**")
+    st.markdown(f"**{UPPER_BOUND}** {WHATIF_SYNTHETIC}")
+    st.caption(WHATIF_FOLDS + (f" ({w['evaluation']})" if w.get("evaluation") else ""))
     df = whatif_frame(w)
     default = float(w.get("app_default_noted_share", 0.7))
     try:

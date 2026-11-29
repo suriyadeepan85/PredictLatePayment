@@ -31,20 +31,51 @@ def _load(data_dir: str) -> dict:
     return C.load_app_data(data_dir)
 
 
+@st.cache_data(show_spinner="Scoring the invoice set...", max_entries=4)
+def _stage1_scores(data_sha256: str, model_key: str, _rows):
+    """Stage 1 scores for every replay row, shared by all sessions of this process and keyed
+    on the stage1_rows.parquet and Stage 1 bundle hashes (review T-022 m-R7). ``_rows`` is not
+    hashed: the data hash stands for it."""
+    return C.stage1_scores_now(_rows)
+
+
+def stage1_scorer(data: dict):
+    def scorer():
+        return _stage1_scores(data.get("stage1_rows_sha256", ""),
+                              C.stage1_model_key(data.get("manifest")), data["stage1_rows"])
+    return scorer
+
+
 @st.cache_resource(show_spinner=False)
-def _load_notes(path: str, expected_sha256: str):
-    """Masked notes for live Model B scoring, read once per process through the scoring
-    module (path guard and SHA-256 check against manifest.json, spec 4.7)."""
-    return C.predict_module().load_notes(path, expected_sha256)
+def _notes_at_startup(path: str, expected_sha256: str) -> dict:
+    """Masked notes for live Model B scoring, read once per process when the data loads, through
+    the scoring module (path guard and SHA-256 check against manifest.json, spec 4.7; QA T-021
+    m2). A refused file is kept as the error, so it is refused for the life of the process."""
+    try:
+        return {"notes": C.predict_module().load_notes(path, expected_sha256), "error": None}
+    except Exception as exc:       # the screen shows the error type only, no detail
+        return {"notes": None, "error": exc}
 
 
-def notes_loader(data: dict):
-    """A callable the Stage 2 screen uses to get the notes (loaded on first use)."""
+def check_notes_at_startup(data: dict) -> dict | None:
+    """Run the notes check at start-up when Stage 2 data is present; None when there is none."""
+    rows = data.get("stage2_rows")
+    if rows is None or not len(rows):
+        return None
+    sha = (data.get("manifest") or {}).get("notes_masked_sha256")
+    if not sha:
+        return {"notes": None, "error": C.AppDataError("manifest.json has no notes_masked_sha256")}
+    return _notes_at_startup(str(S.notes_path()), sha)
+
+
+def notes_loader(status: dict | None):
+    """A callable the Stage 2 screen uses to get the notes checked at start-up."""
     def load():
-        sha = (data.get("manifest") or {}).get("notes_masked_sha256")
-        if not sha:
-            raise C.AppDataError("manifest.json has no notes_masked_sha256")
-        return _load_notes(str(S.notes_path()), sha)
+        if status is None:
+            raise C.AppDataError("Stage 2 data is not loaded")
+        if status["error"] is not None:
+            raise status["error"]
+        return status["notes"]
     return load
 
 
@@ -136,8 +167,14 @@ def main() -> None:
         return
     S.init_dates(ss, data["first_replay"], data["stage2_default"])
     S.init_cutoffs(ss, *C.stage1_defaults(data["thresholds"]))
-    data = {**data, "load_notes": notes_loader(data)}
+    notes = check_notes_at_startup(data)
+    data = {**data, "load_notes": notes_loader(notes), "stage1_scorer": stage1_scorer(data)}
     page = sidebar(data)
+    if notes is not None and notes["error"] is not None:
+        st.sidebar.warning(f"Notes file refused at start-up ({type(notes['error']).__name__}): "
+                           "History plus notes is not available.")
+    for w in data.get("warnings") or []:
+        st.warning(w)
     screens = {
         "Start here": start_here.render,
         "Dashboard": dashboard.render,

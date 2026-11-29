@@ -57,8 +57,10 @@ STAGE1_ALLOWED = [
     "log_amount", "terms_days", "payment_terms", "hist_late_share", "hist_avg_days_late",
     "hist_days_since_last_late", "hist_std_days_late", "hist_last_late",
 ]
-# stage2_rows.parquet (specs/app.md section 2) plus `customer_key`, a one-way join key for the
-# customer-level note signals (predict.customer_key; see reports/T-018_handoff.md, open point 1).
+# stage2_rows.parquet (specs/app.md section 2) plus `customer_key`, a salted hash used as a join key
+# for the customer-level note signals (predict.customer_key; see reports/T-018_handoff.md, open point 1).
+# It is not secret, because the salt and the IBM customer numbers are public in this repo; it is
+# never shown on screen.
 STAGE2_ALLOWED = [
     "customer_label", "customer_key", "invoice_id", "amount", "invoice_date", "due_date", "stage2_date",
     "country_code", "hist_group", "hist_n_paid",
@@ -344,6 +346,18 @@ def cutoffs(scores, fold):
             "fold": fold, "invoices": int(len(s)), "rule": "D-105: high = riskiest 20%, medium = next 30%"}
 
 
+def check_cutoffs_match(key, high, metrics):
+    """Stop when a recomputed high cut-off differs from metrics.json's `high_cutoff` by more than
+    MATCH_TOL, so the bands and the evidence page never describe different cut-offs (T-022 m-R1).
+    Nothing to compare when metrics.json is absent or has no entry for `key`."""
+    ref = (metrics or {}).get(key, {}).get("high_cutoff")
+    if ref is None:
+        return
+    if not abs(high - ref) <= MATCH_TOL:
+        raise PrecomputeError(f"cut-off: {key} high cut-off {high} recomputed here differs from metrics.json "
+                              f"high_cutoff {ref} by more than {MATCH_TOL}; re-run the notebooks; nothing written")
+
+
 def stage1_last_fold_scores(a_feat, bundle):
     """Logistic scores on the last rolling-validation fold (training period only), with the
     same inputs as the Stage 1 bundle."""
@@ -375,7 +389,7 @@ def stage2_frame(b, note_features=None):
 
 def stage2_rows(b, labels):
     """IBM-set invoices in the D-103 population (unpaid on their Stage 2 date), masked label,
-    one-way customer key and Model A inputs. No outcome, no Disputed flag, no set label."""
+    customer join key (a salted hash; not secret, never shown on screen) and Model A inputs. No outcome, no Disputed flag, no set label."""
     d = T.stage2_population(stage2_frame(b)).copy()
     d["customer_label"] = [labels[("ibm_set", str(c))] for c in d["customer_id"]]
     d["customer_key"] = d["customer_id"].astype(str).map(P.customer_key)
@@ -463,6 +477,7 @@ def build(frames, bundles, fairness, metrics=None, notes=None, *, hashes=None, r
                   "model_a": None, "model_b": None,       # filled by the Stage 2 part
                   "cad_to_usd": CAD_TO_USD,
                   "cad_to_usd_source": "Approximate 2019 to 2020 average (coordinator, Nov 28, T-007; A-009)"}
+    check_cutoffs_match("stage1", thresholds["stage1"]["high"], metrics)
 
     fair_out = {k: fairness.get(k) for k in FAIRNESS_MODELS}
     manifest = {
@@ -558,6 +573,7 @@ def _build_stage2(b, bundles, notes, labels, thresholds, manifest, files, metric
             s_, last = stage2_last_fold_scores(train_frame[train_frame["set"] == "train"], bun, key)
             sc, fold_ids = s_.to_numpy(), last["invoice_id"].astype(str).tolist()
         thresholds[key] = cutoffs(sc, STAGE2_FOLD)
+        check_cutoffs_match(key, thresholds[key]["high"], metrics)
         ref = (metrics or {}).get(key, {}).get("high_cutoff")
         fold_info[key] = {"fold_invoices": int(len(sc)), "high": thresholds[key]["high"],
                           "medium": thresholds[key]["medium"], "validation_metrics_high_cutoff": ref,

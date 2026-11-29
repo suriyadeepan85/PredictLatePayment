@@ -106,7 +106,11 @@ def fixture_fairness(model="stage1_logistic", groups=("business_code", "hist_gro
             "limits": {"false_alarm_ratio": 1.25, "flag_vs_own_late": 1.25}, "groups": {k: g[k] for k in groups}}
 
 
-def fixture_metrics():
+def fixture_metrics(stage2_scores=None):
+    """Metrics in the real file shape. `high_cutoff` is computed from the fixture scores with the
+    D-105 rule, so it equals what precompute recomputes (T-024, m-R1): stage 1 from FIXTURE_SCORES,
+    model_a and model_b from `stage2_scores` ({"model_a": ..., "model_b": ...}) when given."""
+    from app import precompute as PC
     stage = {"fold": "5 (fixture)", "invoices": 100, "late": 20, "auc": 0.8, "pr_auc": 0.5, "high_cutoff": 0.3,
              "precision_high": 0.5, "recall_high": 0.6,
              "top20": {"flagged": 20, "late_in_top20": 12, "late_total": 20, "capture": 0.6},
@@ -114,7 +118,13 @@ def fixture_metrics():
              "calibration": [{"group": "0-0.1", "invoices": 50, "mean_predicted": 0.05, "actual_rate": 0.06}],
              "card_validation": {"auc": 0.8, "pr_auc": 0.5, "top20_capture": 0.6}}
     diff = {"a": 0.79, "b": 0.82, "diff": 0.03, "diff_pp": 3.0, "ci_low": -0.01, "ci_high": 0.07, "resamples": 1000}
-    return {"stage1": dict(stage), "stage1_xgboost": dict(stage), "model_a": dict(stage), "model_b": dict(stage),
+    def with_cut(scores):
+        return dict(stage, high_cutoff=PC.cutoffs(scores, "f")["high"])
+    cut = {"stage1": with_cut(FIXTURE_SCORES[0]), "stage1_xgboost": dict(stage),
+           "model_a": dict(stage), "model_b": dict(stage)}
+    for k, sc in (stage2_scores or {}).items():
+        cut[k] = with_cut(sc)
+    return {**cut,
             "b_vs_a": {"auc": diff, "pr_auc": diff, "top20_capture": diff, "late_caught_diff": 3},
             "integrity": {"stage1": {"evaluation_period": "fixture", "data_cutoff": "fixture",
                                      "outcome_definition": "paid more than 3 days after due", "model_version": "fixture",

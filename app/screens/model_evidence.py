@@ -42,6 +42,9 @@ SMALL_SAMPLE_UNDER = 30          # coordinator, Nov 28, T-007
 DISCLOSURE = ("Stage 1 (the invoice set) and Stage 2 (the IBM set) are different invoices; "
               "their figures are not compared directly.")
 NOT_DEFINED = "not defined"
+# Contract section 6 rule 8 (review T-022 M1): in view above every Stage 2 result block.
+STAGE2_SYNTHETIC = C.STAGE2_SYNTHETIC
+STAGE2_KEYS = ("model_a", "model_b")
 
 PLAIN = {
     "auc": "How well the model ranks a late invoice above an on-time one: 0.5 is a coin toss, "
@@ -389,8 +392,14 @@ def _table(df: pd.DataFrame) -> None:
     st.dataframe(df, hide_index=True, width="stretch")
 
 
+def _synthetic_caption() -> None:
+    st.caption(f"{C.TAG_SYNTHETIC}: {STAGE2_SYNTHETIC}")
+
+
 def _model_block(metrics: dict, key: str) -> None:
     m = metrics[key]
+    if key in STAGE2_KEYS:
+        _synthetic_caption()
     st.markdown(f"**{STAGES[key]}**")
     st.caption(f"{VALIDATION_LABEL}. Fold: {m['fold']}")
     _table(side_by_side(metrics, key))
@@ -427,6 +436,7 @@ def render(data: dict) -> None:
     st.caption(DISCLOSURE)
     left, right = st.columns(2)
     with left:
+        st.caption(C.TAG_ACTUAL)
         _model_block(metrics, "stage1")
         t = data.get("thresholds", {}).get("stage1") or {}
         if "high" in t:
@@ -439,6 +449,7 @@ def render(data: dict) -> None:
     st.subheader("Does Stage 2 add value?")
     st.caption(f"{VALIDATION_LABEL}. Model A against Model B on the same IBM-set invoices only. "
                f"{DISCLOSURE}")
+    _synthetic_caption()
     bva = metrics.get("b_vs_a") or {}
     _table(b_vs_a_table(bva))
     res = next((v.get("resamples") for v in bva.values() if isinstance(v, dict) and "resamples" in v),
@@ -456,6 +467,8 @@ def render(data: dict) -> None:
     st.caption(VALIDATION_LABEL)
     for key in ("stage1", "model_b", "model_a"):
         m = metrics[key]
+        if key in STAGE2_KEYS:
+            _synthetic_caption()
         st.markdown(f"**{STAGES[key]}** (fold: {m['fold']})")
         _table(calibration_table(m))
         st.write(calibration_line(m))
@@ -469,6 +482,8 @@ def render(data: dict) -> None:
         if not f:
             st.caption(f"{name}: fairness table not loaded yet")
             continue
+        if key in STAGE2_KEYS:
+            _synthetic_caption()
         st.markdown(f"**{name}** (fold: {f.get('fold', '')}; flagged share {pct(f.get('flag_share'))})")
         _table(fairness_table(f))
 

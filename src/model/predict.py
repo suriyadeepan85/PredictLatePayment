@@ -12,7 +12,7 @@ Stage 2 (step 3a; D-117, D-120, D-125): `score("model_b", rows, notes)` reads th
 (`load_notes`), runs the rules reader (`extract`, cached by file hash) and `aggregate` exactly as
 notebook 07 did for training, so only notes dated on or before each invoice's Stage 2 date count.
 Notes join to invoices on `invoiceNumber` and, for the customer-level signals, on `customer_key`
-(a one-way key of the IBM customer number; see `customer_key`).
+(a salted hash of the IBM customer number, used as a join key; see `customer_key`).
 """
 import functools
 import hashlib
@@ -100,9 +100,10 @@ CUSTOMER_KEY_SALT = "lpp-ibm-customer"
 
 
 def customer_key(customer_number) -> str:
-    """One-way join key for an IBM customer number (16 hex characters). Lets `score("model_b")`
-    link an invoice to its customer's notes without the customer number in an app file. Join key
-    only: never displayed (the screen shows the masked label)."""
+    """Salted hash used as a join key for an IBM customer number (16 hex characters). Lets
+    `score("model_b")` link an invoice to its customer's notes without the customer number in an
+    app file. Not secret, because the salt and the IBM customer numbers are public in this repo;
+    never shown on screen (the screen shows the masked label)."""
     return hashlib.sha256(f"{CUSTOMER_KEY_SALT}|{customer_number}".encode()).hexdigest()[:16]
 
 

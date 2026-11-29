@@ -156,7 +156,7 @@ def build_stage2_fixture(folder, **kw):
     from app import precompute as PC
     from fixtures.stage1 import FIXTURE_SCORES, fixture_metrics
     inp = stage2_inputs(folder, **kw)
-    files = PC.build(inp["frames"], inp["bundles"], inp["fairness"], fixture_metrics(), inp["notes"],
+    files = PC.build(inp["frames"], inp["bundles"], inp["fairness"], fixture_metrics(STAGE2_SCORES), inp["notes"],
                      hashes={"stage1": "0" * 64, "model_a": "1" * 64, "model_b": "2" * 64},
                      run_date=dt.date(2026, 11, 29), stage=2, stage1_scores=FIXTURE_SCORES,
                      stage2_scores=STAGE2_SCORES)

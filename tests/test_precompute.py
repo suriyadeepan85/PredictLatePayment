@@ -22,9 +22,16 @@ def bundle(a):
     return make_stage1_bundle(a)
 
 
+def _metrics_with_cutoff(high=0.792, stage="stage1"):
+    """Fixture metrics whose `high_cutoff` agrees with the recomputed cut-off (T-024, m-R1)."""
+    m = fixture_metrics()
+    m[stage] = dict(m[stage], high_cutoff=high)
+    return m
+
+
 def _build(a, bundle, fairness=None, metrics="default", **kw):
     fairness = {"stage1": fixture_fairness()} if fairness is None else fairness
-    metrics = fixture_metrics() if metrics == "default" else metrics
+    metrics = _metrics_with_cutoff() if metrics == "default" else metrics
     kw.setdefault("stage1_scores", FIXTURE_SCORES)
     return PC.build({"a": a}, {"stage1": bundle}, fairness, metrics, hashes={"stage1": "0" * 64},
                     run_date=dt.date(2026, 11, 28), **kw)
@@ -63,7 +70,7 @@ def test_cutoffs_literals(a, bundle):
 
 
 def test_cutoffs_from_rolling_validation_last_fold(a, bundle):
-    t = _build(a, bundle, stage1_scores=None)
+    t = _build(a, bundle, stage1_scores=None, metrics=None)
     assert t["_report"]["last_fold_invoices"] == 40 and t["_report"]["last_fold_late"] == 10
     assert t["thresholds.json"]["stage1"]["high"] == pytest.approx(0.672351, abs=1e-4)
     assert t["thresholds.json"]["stage1"]["medium"] == pytest.approx(0.057805, abs=1e-4)
@@ -73,7 +80,7 @@ def test_fairness_and_metrics_copied_unchanged(a, bundle):
     fair = fixture_fairness()
     files = _build(a, bundle, fairness={"stage1": fair, "model_a": None, "model_b": None})
     assert files["fairness.json"] == {"stage1": fair, "model_a": None, "model_b": None}
-    assert files["metrics.json"] == fixture_metrics()
+    assert files["metrics.json"] == _metrics_with_cutoff()
     full = {"stage1": fair, "model_a": fixture_fairness("model_a_logistic", ("country_code", "hist_group")),
             "model_b": fixture_fairness("model_b_logistic", ("country_code", "hist_group"))}
     assert _build(a, bundle, fairness=copy.deepcopy(full))["fairness.json"] == full
@@ -187,7 +194,7 @@ def test_metrics_missing_nested_key_stops_build(a, bundle, path):
 
 
 def test_metrics_integrity_bundle_hash_must_match(a, bundle):
-    m = fixture_metrics()
+    m = _metrics_with_cutoff()
     m["integrity"]["stage1"]["model_version"] = {"model": "stage1_logistic", "bundle_sha256": "1" * 64,
                                                  "data_sha256": "x"}
     with pytest.raises(PC.PrecomputeError, match="re-run the notebooks"):
@@ -202,3 +209,31 @@ def test_model_a_fairness_copied_and_reported(a, bundle):
     assert files["fairness.json"]["model_a"] == fa
     assert files["_report"]["fairness_tables"] == ["stage1", "model_a"]
     assert files["_report"]["metrics_stages"] == ["stage1", "stage1_xgboost", "model_a", "model_b"]
+
+
+# ---------------- T-024 (m-R1): a cut-off that differs from metrics.json stops the build
+
+def test_stage1_cutoff_differs_from_metrics_stops_build(a, bundle):
+    with pytest.raises(PC.PrecomputeError, match="cut-off: stage1"):
+        _build(a, bundle, metrics=_metrics_with_cutoff(0.792 + 1e-4))
+
+
+def test_cutoff_within_tolerance_passes(a, bundle):
+    _build(a, bundle, metrics=_metrics_with_cutoff(0.792 + 5e-7))          # inside 1e-6
+    with pytest.raises(PC.PrecomputeError, match="cut-off"):
+        _build(a, bundle, metrics=_metrics_with_cutoff(0.792 + 2e-6))      # outside 1e-6
+
+
+def test_check_cutoffs_match_unit():
+    PC.check_cutoffs_match("model_a", 0.5, None)                           # no metrics: nothing to compare
+    PC.check_cutoffs_match("model_a", 0.5, {"model_b": {"high_cutoff": 0.9}})   # no entry for the key
+    PC.check_cutoffs_match("model_a", 0.5, {"model_a": {"high_cutoff": 0.5 + 1e-7}})
+    for stage in ("model_a", "model_b"):
+        with pytest.raises(PC.PrecomputeError, match=f"cut-off: {stage}"):
+            PC.check_cutoffs_match(stage, 0.5, {stage: {"high_cutoff": 0.6}})
+
+
+def test_customer_key_described_as_join_key_not_secret():
+    doc = " ".join(P.customer_key.__doc__.split())
+    assert "not secret" in doc.lower() and "never shown on screen" in doc and "one-way" not in doc
+    assert len(P.customer_key("123")) == 16 and P.customer_key("123") == P.customer_key(123)
