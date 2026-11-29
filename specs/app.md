@@ -176,8 +176,8 @@ Superseded within v0.3: D-113's "Stage 1 XGBoost" (D-119) and "all scores precom
 
 Open for the owner:
 - Budget: 14.75 h effort, about 8.5 to 9.5 h elapsed in parallel, against 8 h. Drop items 3 and 4 in section 1 are T-007 proposals; the minimum demo (steps 1a to 2b) is about 10.5 h effort, about 6.5 h elapsed.
-- CAD rate 0.75 USD per CAD is a coordinator assumption (T-007), to be recorded for the owner.
-- Not verified (outside T-007's context package): the IBM set's currency (treated as USD, no tag); the S1 to S7 names behind the four business signals (`specs/note_features.md`); the join key between `notes_masked.csv` and `stage2_rows.parquet`; the replay count (v0.3: 9,654; business req. 9: 9,681 open).
+- CAD rate 0.75 USD per CAD is a coordinator assumption, recorded as A-009 for the owner to confirm.
+- Checked by the coordinator (Nov 28): the IBM set states no currency, so its amounts and exposure are shown as "currency not stated", not USD, and are never added to invoice-set totals (A-010); S1 open dispute, S2 missing PO, S3 promise to pay, S4 escalation (`specs/note_features.md`); notes join to IBM rows on `invoiceNumber`; open invoices after cleaning: 9,654 (business req. 9's 9,681 is before cleaning, D-015).
 - Q-020 Stage 2 fairness rule; Q-003 Bedrock (drafts stay template); Q-001 hosting (a local run is a fallback only; D-082 requires hosting).
 
 ## Change log
@@ -186,4 +186,5 @@ Open for the owner:
 | Nov 28, 2026 | v0.1: first draft (T-001) |
 | Nov 28, 2026 | v0.2: fixes from review T-002, coordinator settlements P1 to P6, O1, O4 to O6 (T-003) |
 | Nov 28, 2026 | v0.3: fixes from review T-005: M1 to M4, m1 to m6 (T-006) |
+| Nov 28, 2026 | v0.4.1 (coordinator): IBM-set amounts "currency not stated" (A-010); verified facts in section 10 |
 | Nov 28, 2026 | v0.4 (T-007): live scoring through `score(...)` (D-120); Stage 1 logistic with logistic reasons and D-126 cut-offs (D-119); exposure in USD, labels, column order, sort (D-118); monitor action; Stage 2 side by side with Model A (D-117); notes read live from the committed file (D-125); fairness for logistic Stage 1 and Model A; metrics file and evidence page (business req. 8); start here, clock lower limit, capacity box; roles (D-122); build order, re-estimate, drop list and left-out items (D-121); tests A1 to A18 and business acceptance mapping |
