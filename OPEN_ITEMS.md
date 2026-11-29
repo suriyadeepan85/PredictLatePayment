@@ -6,7 +6,7 @@ Format and rules: `specs/methodology.md`. Seeded November 26, 2026.
 
 | ID | Question | Status | Owner | Blocks |
 |---|---|---|---|---|
-| Q-001 | Do the organizers accept the dataset licences (CC BY-NC, and IBM with no stated licence) and use of personal AWS and Claude accounts? | OPEN | Owner (email sent?) | Presenting |
+| Q-001 | Do the organizers accept the dataset licences (CC BY-NC, and IBM with no stated licence) and use of personal AWS and Claude accounts? | OPEN; owner proceeds and accepts the risk (Nov 28, voice: "That should be fine. And I don't have any other option.") | Owner (email sent?) | Presenting |
 | Q-002 | Must the working application be hosted, or can it run on the owner's laptop? | RESOLVED (D-082: hosted) | Owner | Whether AWS becomes a must |
 | Q-003 | Do the AWS credits cover Claude on Bedrock? | OPEN | Owner | Outreach draft only |
 | Q-004 | What business-case figure can be shared (share of invoices paid late, cost per account in collections)? | OPEN | Owner | Deck |
@@ -26,7 +26,7 @@ Format and rules: `specs/methodology.md`. Seeded November 26, 2026.
 | Q-018 | Decision B: make the Stage 2 claim honest (review R-01): varied note wording with no fixed reason line, a share of disputes noted only after the Stage 2 date, and report a curve of the notes' gain against the share of disputes noted by day −10 instead of one number? Amends approved D-066. Claude recommends yes | RESOLVED (D-104) | Owner | G3 |
 | Q-019 | Mark D-001 and D-004 SUPERSEDED by D-050 and D-051 (review R-12)? Only the owner can | RESOLVED (D-001, D-004 superseded) | Owner | Governance |
 | Q-020 | D-102's second condition (flag rate above 1.25 times the group's own late rate) almost never triggers when the late rate is high and only 20% are flagged (IBM Stage 2: 43% late), so country 406 at 3.2 times the overall false-alarm rate passes. Keep as is, or compare the group's share of flags with its share of late invoices instead? Claude recommends the share comparison | OPEN | Owner | G3 |
-| Q-021 | App spec v0.3 estimates 9.0 hours against an 8-hour budget. Accept 9 hours, with the build stopping at the cut line (minimum hosted Stage 1 demo, 6.25 hours) if time runs out? Claude recommends yes | OPEN | Owner | App build |
+| Q-021 | App spec v0.3 estimates 9.0 hours against an 8-hour budget. Accept 9 hours, with the build stopping at the cut line (minimum hosted Stage 1 demo, 6.25 hours) if time runs out? Claude recommends yes | RESOLVED (D-121) | Owner | App build |
 
 ## Assumptions
 

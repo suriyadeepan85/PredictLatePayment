@@ -58,3 +58,11 @@ Unit tests for feature cut-offs, no outcome columns in inputs, reason lookup cov
 
 ## 11. Execution environment and infrastructure
 Python 3.11, pandas, scikit-learn, xgboost, shap, mlflow. Notebooks run on a laptop or in SageMaker; the pipeline runs on small SageMaker instances (`specs/infrastructure.md`). Training takes minutes; no GPU needed. Notebooks: `06_stage1_model.ipynb`, `07_stage2_models.ipynb`, importing from `src/`.
+
+## 12. Scoring function and precompute (D-120, D-122)
+Added November 28, 2026 (owner-approved role split and live scoring).
+- The ML Engineer owns `src/model/predict.py` (load a model bundle, score a frame, give per-invoice reasons) and `app/precompute.py` (masked payment-history features and other inputs that need raw data, prepared ahead and shipped with the app).
+- All app scoring goes through one function, `score(...)`, which today calls the in-app model. It is the hook for a SageMaker endpoint later; the visible switch is added only once an endpoint exists.
+- The App Engineer only calls this function and never edits these files (handover point, D-122).
+- Stage 1 model in the app: logistic regression (D-119). Stage 2: Model A ("History only") and Model B ("History plus notes") on the IBM set (D-117).
+

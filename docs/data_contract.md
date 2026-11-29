@@ -1,6 +1,6 @@
-# Data Contract v1.6: Late Payment Prediction (Stage 1 and Stage 2)
+# Data Contract v1.7: Late Payment Prediction (Stage 1 and Stage 2)
 
-**Status:** APPROVED, gate G1 closed (D-075) · **Date:** November 27, 2026 (v1.6) · **Owner:** Suriyadeepan Narayanasamy
+**Status:** APPROVED, gate G1 closed (D-075) · **Date:** November 28, 2026 (v1.7) · **Owner:** Suriyadeepan Narayanasamy
 **Based on:** the owner's v1.1 (feature eligibility, history coverage, prediction-time rules), extended for the approved scope changes: note features and a second prediction 10 days before the due date (D-050, D-051, D-057, D-059). v1.3 adds the owner's November 26 voice-session decisions on Stage 2 inputs, notes and the IBM split (D-064 to D-068).
 
 This contract defines the data, the targets, the quality requirements and the rules for what may be used at prediction time. It does not select the final models or define application behaviour.
@@ -15,7 +15,7 @@ This contract defines the data, the targets, the quality requirements and the ru
 | Size | 50,000 rows, 19 columns | 2,466 rows, 12 columns, 100 customers |
 | SHA-256 | `3409441a8ecc48438a0fd42421ce3230d95305f7afcefb732bf232a948b6cf88` | `f5d488eaa4c1cc843b478b6f1068c553c5394aab4b64d587e4b9ad811d845c19` |
 | Storage | `data/raw/` only; never in git | `data/raw/` only; never in git |
-| Dataset C: synthetic notes | Generated from Dataset B (section 6); stored in `data/generated/`; never in git | |
+| Dataset C: synthetic notes | Generated from Dataset B (section 6); stored in `data/generated/`. The raw notes file (fake personal details) is never in git; the masked notes file is committed as `data/synthetic/notes_masked.csv` (D-125) | |
 
 Licence limits apply to development, demonstration and any distribution.
 
@@ -201,7 +201,7 @@ Splits are chronological, never random, and change only through an approved deci
 ## 11. Confidentiality
 
 - Raw customer names never appear in the application, deck, notebook outputs or logs.
-- No raw or generated data in git.
+- No raw or generated data in git, except the masked notes file `data/synthetic/notes_masked.csv` (D-125).
 - Masked labels in every user-facing view.
 - Customer identifiers and invoice-level data are not shared beyond the approved demo audience and purpose.
 
@@ -231,3 +231,4 @@ Splits are chronological, never random, and change only through an approved deci
 | Nov 27, 2026 | v1.5: fake personal details in generated notes, rules-based one-way masking, raw and masked files, rule N6 (D-088) |
 | Nov 27, 2026 | v1.6 (owner-approved): Stage 2 population is invoices unpaid on the Stage 2 date (D-103); honest note generation with 30% late-noted disputes (D-104); N2 widened; masking protects keys and known values; Q12 counted on training rows only (D-099) |
 | Nov 28, 2026 | v1.6.1: note_date rule aligned with D-104 (late-logged disputes dated up to the due date) |
+| Nov 28, 2026 | v1.7 (owner-approved, D-125): masked notes file committed under `data/synthetic/`; raw notes stay out of git |

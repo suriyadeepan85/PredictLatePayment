@@ -1,6 +1,6 @@
 # Reviewer (independent review) Specification
 
-**Version:** 0.1 · **Date:** November 27, 2026 · **Status:** PROPOSED (D-107). Part of the QA role (`qa_engineer.md`, section 3, "independent review"); kept as its own spec so a review can be rerun from the repo alone.
+**Version:** 0.1 · **Date:** November 27, 2026 · **Status:** PROPOSED (D-107). An independent role of its own (owner, Nov 28, D-123). When reviews run, by risk, is set in `qa_engineer.md` section 3 (D-108) and the working flow in `coordinator.md` section 16 (D-124). The Reviewer never changes files: findings go to the builder (code) or the QA Engineer (tests).
 
 ## 1. Objective
 Give the owner an independent, skeptical check that what was built matches the approved specs and decisions, that the reported numbers are honest and reproducible, and that nothing unsafe is planned. Find problems, not praise.

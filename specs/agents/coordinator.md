@@ -87,7 +87,7 @@ Rules that always hold:
 - Commit after every verified step and push at every checkpoint; nothing stays only in the workspace.
 - A working version is recorded in `docs/good_versions.md` before any change that could break it. Infrastructure applies are tagged `infra-good-...` from the owner's laptop, where tags can be pushed.
 - Models are never overwritten: each run is a new MLflow version; the registry keeps earlier versions.
-- In the hackathon, a CR that is quick and low-risk may be done on `main`, provided steps 1, 3, 5 and 7 are followed and the last good tag exists.
+- ~~In the hackathon, a CR that is quick and low-risk may be done on `main`...~~ Replaced by section 16 (D-124): every change goes through a branch.
 
 ## 14. Context packaging (D-108)
 Every agent starts fresh. It never receives another agent's conversation, only files.
@@ -99,3 +99,17 @@ Every agent starts fresh. It never receives another agent's conversation, only f
 
 ## 15. Status reporting
 `STATUS.md` holds the current gate, what is done, what is next and what is waiting for the owner. It is updated at every checkpoint and pushed.
+
+## 16. Working flow for each owner input (D-124, owner-approved Nov 28)
+1. **Branch:** each owner input gets a new branch.
+2. **Build:** the builder works from a task brief; the automatic tests run.
+3. **Owner check:** the coordinator shows the owner, in a few lines, what was built against what was asked. The owner says go ahead, adjust, or drop the branch.
+4. **QA:** the QA Engineer tests on the branch.
+5. **Review:** the Reviewer checks the work and the QA results. It never changes files; code findings go to the builder, test findings to the QA Engineer, then the Reviewer rechecks the fixes.
+6. **Merge:** one merge commit to `main` per checkpoint; the branch may hold many small commits.
+
+- **Small text changes** (e.g. spelling) share one branch, run only the automatic tests, and merge with a one-line note to the owner. Wording that makes a claim ("upper bound", "validation only", "synthetic") is never small.
+- **Risk level** is set in each task brief (small / normal / high). Backstop: a change that touches masking, fairness, metrics, claim wording, data handling or `infra/` is high-risk whatever the brief says. The Reviewer may flag a level as too low.
+- **Stop rule:** after two failed fix rounds, or if a fix would change what the owner asked or an approved decision, the coordinator stops and brings the owner options: keep fixing (with an estimate), cut the scope, or drop the branch.
+- **Decisions the coordinator makes on its own** are recorded as PROPOSED and listed at the next owner check; any can be reversed by a follow-up change or by reverting that checkpoint's merge commit.
+
