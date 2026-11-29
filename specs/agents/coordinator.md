@@ -113,3 +113,9 @@ Every agent starts fresh. It never receives another agent's conversation, only f
 - **Stop rule:** after two failed fix rounds, or if a fix would change what the owner asked or an approved decision, the coordinator stops and brings the owner options: keep fixing (with an estimate), cut the scope, or drop the branch.
 - **Decisions the coordinator makes on its own** are recorded as PROPOSED and listed at the next owner check; any can be reversed by a follow-up change or by reverting that checkpoint's merge commit.
 
+
+## 17. Token use (D-131, owner-approved Nov 28)
+1. **Budget per brief:** each task brief states a rough token budget (small about 30k, normal about 100k, high about 150k). A builder that expects to exceed it stops and reports instead of continuing.
+2. **Cheaper model for small tasks:** small or mechanical tasks (text fixes, file moves, formatting) may run on a cheaper model; specs, code with logic, reviews and anything high-risk run on the default model.
+3. **Small context:** briefs name only the sections an agent needs (section 14).
+4. **Later (full build):** usage tracking per task and rework rate, owned by the DevOps Engineer with the coordinator (`specs/full_build/token_tracking.md`).

@@ -22,10 +22,10 @@
 | Deck | Not started |
 
 ## Next (in order)
-1. `specs/app.md` v0.4 with D-117 to D-121 and `docs/business_requirements.md` folded in; owner check (D-124 step 3).
+1. DONE: `specs/app.md` v0.4.1 approved and merged (D-127).
 2. Stage 1 build on a branch: ML Engineer (scoring function, precompute, D-120), then App Engineer (screens); QA, review, merge.
 3. Model evidence page, then Stage 2 side by side, then drafts (D-121). Drop first if short of time: capacity box, calibration chart.
-4. Update `specs/infrastructure.md` (no SageMaker endpoint for the demo, model copy in S3, scoring hook) and bring it to the owner, in parallel with the build.
+4. `specs/infrastructure.md` v0.3 approved (D-130): one review, then merge. Owner starts AWS steps (section 3) in parallel.
 5. Evaluator pass on both test sets (`specs/agents/evaluator.md`), then hosting, demo script and deck.
 
 **Time risk:** with about a day left, protect a working, hosted Stage 1 demo first (build order D-052). If hosting isn't approved in time, fall back to a local run and say so in the deck.
