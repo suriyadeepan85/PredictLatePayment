@@ -260,7 +260,11 @@ def test_chart_figures_equal_metrics_json_full():
         if n_review:
             assert title.startswith(f"{n_review} of {n_groups} ")
         else:
-            assert f"all {n_groups} groups pass" in title
+            hist = [g for g in fg["groups"]["hist_group"] if g != "ALL"]
+            assert len(hist) == 1, hist  # the single payment-history group
+            n_countries = n_groups - len(hist)
+            assert title == (f"All {n_countries} countries pass the fairness check; payment history "
+                             "could not be compared (every test invoice has enough history)")
     ba = next(c for c in charts["ibm_set"] if c["file"] == "ibm_before_after.png")
     assert f"{ev['b_vs_a']['auc']['diff_pp']:.1f} points" in ba["business_meaning"]
     assert ev["b_vs_a"]["auc"]["includes_zero"] is False and "is reliable" in ba["business_meaning"]
