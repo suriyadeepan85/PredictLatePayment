@@ -123,6 +123,42 @@ Per-invoice reasons in plain words come from SHAP in the app; this is the overal
 code("""xgb = joblib.load("../models/stage1_xgboost.joblib")["model"]
 imp = pd.Series(xgb.get_booster().get_score(importance_type="total_gain")).sort_values(ascending=False)
 (imp / imp.sum()).round(3).rename("share_of_gain").to_frame()"""),
+md("""## 7. Evidence figures for the app (`models/validation_metrics.json`, spec app.md 2.2)
+
+Validation figures on the last rolling-validation fold (fold 5, training period), for logistic regression (the app's Stage 1 model, D-119) and XGBoost (comparison only). Counts behind the top-20% capture, precision and recall at the default high cut-off (D-105), calibration groups, and the integrity fields. The test set is not used; its figures come only from the Evaluator."""),
+code("""from src.model.predict import file_sha256
+FOLD1 = "5 (last rolling-validation fold, training period)"
+y5 = last_valid["late"].to_numpy()
+stage_keys = {"logistic": "stage1", "xgboost": "stage1_xgboost"}
+evidence, integrity = {}, {}
+for kind, key in stage_keys.items():
+    card = json.load(open(f"../models/stage1_{kind}.json"))
+    e = T.evidence_metrics(y5, last_valid[kind], FOLD1, card["validation"])
+    evidence[key] = e
+    integrity[key] = {
+        "evaluation_period": f"Invoice dates {last_valid['invoice_date'].min():%Y-%m-%d} to {last_valid['invoice_date'].max():%Y-%m-%d} (fold 5)",
+        "data_cutoff": (f"Fold 5 model trained on invoices paid before {last_valid['invoice_date'].min():%Y-%m-%d}; "
+                        f"the saved model on invoices dated and paid before {CUT_A:%Y-%m-%d}"),
+        "outcome_definition": "paid more than 3 days after the due date",
+        "model_version": {"model": f"stage1_{kind}", "bundle_sha256": file_sha256(f"../models/stage1_{kind}.joblib"),
+                          "data_sha256": card["data_sha256"]},
+        "population": f"The invoice set (public Kaggle data), training period; last validation fold: {e['invoices']:,} invoices, {e['late']:,} late",
+        "method": "time-based rolling validation, last fold",
+        "test_set_status": "not yet evaluated",
+        "limitations": [
+            f"Probabilities run low: mean predicted {e['mean_predicted']:.3f} against an actual late rate of {e['actual_late_rate']:.3f} on this fold (D-100)",
+            "Validation on the training period only; test-set figures come from the Evaluator",
+            "Groups that fail the D-102 fairness check on this fold (flagged invoices show as review): "
+            + ", ".join(f"{g} {v}" for g in ["business_code", "hist_group"]
+                        for v, r in fair[(kind, g)].iterrows() if r["check"] == "REVIEW"),
+        ] + ([] if kind == "logistic" else ["Comparison only: the app scores Stage 1 with logistic regression (D-119)"]),
+    }
+T.merge_json("../models/validation_metrics.json", {**evidence, "integrity": integrity})
+for key, e in evidence.items():
+    t = e["top20"]
+    print(f"{key}: AUC {e['auc']:.3f}, PR-AUC {e['pr_auc']:.3f}; high cut-off {e['high_cutoff']:.4f}: precision {e['precision_high']:.3f}, recall {e['recall_high']:.3f}; "
+          f"top 20%: {t['late_in_top20']} of {t['late_total']} late = {t['capture']:.1%}; mean predicted {e['mean_predicted']:.3f} vs actual {e['actual_late_rate']:.3f}")
+pd.DataFrame(evidence["stage1"]["calibration"])"""),
 md("""To browse every run: in the repo folder, run `mlflow ui --backend-store-uri sqlite:///mlflow.db` and open http://127.0.0.1:5000."""),
 ]
 nb = nbf.v4.new_notebook(cells=cells, metadata={"kernelspec": {"name": "python3", "display_name": "Python 3"}})

@@ -38,6 +38,12 @@ METRICS_STAGES = ("stage1", "stage1_xgboost", "model_a", "model_b")
 METRICS_STAGE_KEYS = ("fold", "invoices", "late", "auc", "pr_auc", "high_cutoff", "precision_high",
                       "recall_high", "top20", "mean_predicted", "actual_late_rate", "calibration", "card_validation")
 METRICS_TOP_KEYS = ("b_vs_a", "integrity")
+METRICS_TOP20_KEYS = ("flagged", "late_in_top20", "late_total", "capture")
+METRICS_CALIBRATION_KEYS = ("group", "invoices", "mean_predicted", "actual_rate")
+METRICS_B_VS_A = ("auc", "pr_auc", "top20_capture")
+METRICS_DIFF_KEYS = ("a", "b", "diff", "diff_pp", "ci_low", "ci_high", "resamples")
+METRICS_INTEGRITY_KEYS = ("evaluation_period", "data_cutoff", "outcome_definition", "model_version",
+                          "population", "method", "limitations")
 
 # Column allow-lists per app file (specs/app.md section 2, R6). Anything else stops the build.
 STAGE1_ALLOWED = [
@@ -134,15 +140,44 @@ def check_fairness(fairness):
             raise PrecomputeError(f"fairness[{key}]: no groups")
 
 
-def check_metrics(metrics, stages=METRICS_STAGES):
+def check_metrics(metrics, stages=METRICS_STAGES, hashes=None):
+    """Every key of spec 2.2 must be present (copied, never recomputed). When an integrity entry records
+    a bundle SHA-256, it must equal the bundle precompute found, so the figures describe the served model."""
     missing = [k for k in METRICS_TOP_KEYS if k not in metrics]
     for s in stages:
         if s not in metrics:
             missing.append(s)
             continue
-        missing += [f"{s}.{k}" for k in METRICS_STAGE_KEYS if k not in metrics[s]]
+        m = metrics[s]
+        missing += [f"{s}.{k}" for k in METRICS_STAGE_KEYS if k not in m]
+        if isinstance(m.get("top20"), dict):
+            missing += [f"{s}.top20.{k}" for k in METRICS_TOP20_KEYS if k not in m["top20"]]
+        for i, g in enumerate(m.get("calibration") or []):
+            missing += [f"{s}.calibration[{i}].{k}" for k in METRICS_CALIBRATION_KEYS if k not in g]
+    bva = metrics.get("b_vs_a")
+    if isinstance(bva, dict):
+        for k in METRICS_B_VS_A:
+            if k not in bva:
+                missing.append(f"b_vs_a.{k}")
+            else:
+                missing += [f"b_vs_a.{k}.{d}" for d in METRICS_DIFF_KEYS if d not in bva[k]]
+        if "late_caught_diff" not in bva:
+            missing.append("b_vs_a.late_caught_diff")
+    integ = metrics.get("integrity")
+    if isinstance(integ, dict):
+        if "stage1" not in integ:
+            missing.append("integrity.stage1")
+        for st, rec in integ.items():
+            missing += [f"integrity.{st}.{k}" for k in METRICS_INTEGRITY_KEYS if k not in rec]
     if missing:
         raise PrecomputeError(f"metrics: missing keys {missing}")
+    by_model = {v: (hashes or {}).get(k) for k, v in FAIRNESS_MODELS.items()}
+    for st, rec in (integ or {}).items():
+        mv = rec.get("model_version")
+        if isinstance(mv, dict) and mv.get("bundle_sha256") and by_model.get(mv.get("model")):
+            if mv["bundle_sha256"] != by_model[mv["model"]]:
+                raise PrecomputeError(f"metrics: integrity.{st} describes bundle {mv['bundle_sha256'][:12]}..., "
+                                      f"but {mv['model']}.joblib is {by_model[mv['model']][:12]}...; re-run the notebooks")
 
 
 def _bad_key(name):
@@ -223,7 +258,7 @@ def build(frames, bundles, fairness, metrics=None, notes=None, *, hashes=None, r
     """
     check_fairness(fairness)
     if metrics is not None:
-        check_metrics(metrics)
+        check_metrics(metrics, hashes=hashes)
     if stage >= 2:
         raise NotImplementedError("STAGE 2 HOOK: stage2_rows, pinned-notes check, N6 and pattern checks, whatif")
 
@@ -288,6 +323,8 @@ def build(frames, bundles, fairness, metrics=None, notes=None, *, hashes=None, r
         "replay_mean_probability": round(float(prob.mean()), 4),
         "columns": list(rows.columns),
         "first_replay_posting_date": manifest["first_replay_posting_date"],
+        "fairness_tables": [k for k, v in fair_out.items() if v is not None],
+        "metrics_stages": [k for k in METRICS_STAGES if metrics and k in metrics],
     }
     return files
 

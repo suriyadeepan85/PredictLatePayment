@@ -88,6 +88,13 @@ report = T.fairness_report(fair, model="model_b_logistic",
                            fold="4 (last rolling-validation fold, training period; note generation seed 42, 70% noted)")
 json.dump(report, open("../models/stage2_fairness.json", "w"), indent=2)
 print("wrote ../models/stage2_fairness.json")"""),
+md("## 2b. Fairness, Model A, same fold and invoices (D-102; spec app.md 2.1)"),
+code("""fair_a = {g: T.fairness_table(last_valid, "model_a_logistic", g) for g in ["country_code", "hist_group"]}
+report_a = T.fairness_report(fair_a, model="model_a_logistic",
+                             fold="4 (last rolling-validation fold, training period; same invoices as Model B)")
+json.dump(report_a, open("../models/stage2a_fairness.json", "w"), indent=2)
+print("wrote ../models/stage2a_fairness.json")
+pd.concat(fair_a).round(3)"""),
 md("""**Note on the rule:** about 43% of these invoices are late but only 20% are flagged, so a group's flag rate rarely exceeds 1.25 times its own late rate. The second condition of D-102 therefore almost never triggers here (open item Q-020)."""),
 md("""## 3. The what-if curve: gain from notes against the share of disputes noted by the Stage 2 day
 
@@ -155,6 +162,44 @@ for name, (num, cat) in INPUTS.items():
         runs[f"{name}_{kind}"] = tracking.log_run(f"{name}_{kind}", {"rows": len(known), "noted_share": 0.7},
                                                   {f"cv_{k}": v for k, v in m.items()}, artifacts=[path], card=card)
 pd.Series(runs, name="mlflow_run_id")"""),
+md("""## 6. Evidence figures for the app (`models/validation_metrics.json`, spec app.md 2.2)
+
+Model A and Model B (logistic regression, the two models the app scores) on the **same** fold-4 invoices (note generation seed 42, 70% noted): counts, precision and recall at each model's default high cut-off (D-105), calibration groups, and the Model A vs Model B differences with a paired bootstrap interval (1,000 resamples of the same invoices, seed 42). Stage 1 entries are written by notebook 06; this cell adds the Stage 2 entries. The test set is not used."""),
+code("""from src.model.predict import file_sha256
+FOLD2 = "4 (last rolling-validation fold, training period; note generation seed 42, 70% noted)"
+y4 = last_valid["late"].to_numpy()
+evidence, integrity = {}, {}
+for name in ["model_a", "model_b"]:
+    card = json.load(open(f"../models/{name}_logistic.json"))
+    e = T.evidence_metrics(y4, last_valid[f"{name}_logistic"], FOLD2, card["validation"])
+    evidence[name] = e
+    lim = [f"Probabilities run low: mean predicted {e['mean_predicted']:.3f} against an actual late rate of {e['actual_late_rate']:.3f} on this fold (D-100, D-112)",
+           f"Small fold: {e['invoices']:,} invoices; validation on the training period only, test-set figures come from the Evaluator",
+           "The IBM set is a different set of invoices from Stage 1; figures are not compared across stages"]
+    if name == "model_b":
+        lim = ["Notes are synthetic, anchored to real dispute events, with 70% of disputes noted by the Stage 2 day (A-008)",
+               "Notes are read by a near-perfect rules-based stand-in, so the gain from notes is an upper bound on real note reading (D-111)",
+               "Figures are for the note generation (seed 42) the app's model was trained on; the card's fold-averaged figures average 5 generations (D-112)"] + lim
+    integrity[name] = {
+        "evaluation_period": f"Invoice dates {last_valid['invoice_date'].min():%Y-%m-%d} to {last_valid['invoice_date'].max():%Y-%m-%d} (fold 4)",
+        "data_cutoff": (f"Fold 4 model trained on invoices paid before {last_valid['invoice_date'].min():%Y-%m-%d}; "
+                        f"the saved model on invoices dated and paid before {CUT_B:%Y-%m-%d}"),
+        "outcome_definition": "paid more than 3 days after the due date",
+        "model_version": {"model": f"{name}_logistic", "bundle_sha256": file_sha256(f"../models/{name}_logistic.joblib"),
+                          "data_sha256": card["data_sha256"]},
+        "population": (f"The IBM set (public data), training period, invoices still unpaid on their Stage 2 date (D-103); "
+                       f"last validation fold: {e['invoices']:,} invoices, {e['late']:,} late"),
+        "method": "time-based rolling validation, last fold",
+        "test_set_status": "not yet evaluated",
+        "limitations": lim,
+    }
+cmp = T.b_vs_a(y4, last_valid["model_a_logistic"], last_valid["model_b_logistic"], resamples=1000, seed=42)
+T.merge_json("../models/validation_metrics.json", {**evidence, "b_vs_a": cmp, "integrity": integrity})
+for name, e in evidence.items():
+    t = e["top20"]
+    print(f"{name}: AUC {e['auc']:.3f}, PR-AUC {e['pr_auc']:.3f}; high cut-off {e['high_cutoff']:.4f}: precision {e['precision_high']:.3f}, recall {e['recall_high']:.3f}; "
+          f"top 20%: {t['late_in_top20']} of {t['late_total']} late = {t['capture']:.1%}")
+pd.DataFrame({k: v for k, v in cmp.items() if k in T.EVIDENCE_METRICS}).T"""),
 ]
 nb = nbf.v4.new_notebook(cells=cells, metadata={"kernelspec": {"name": "python3", "display_name": "Python 3"}})
 nbf.write(nb, Path(__file__).with_name("07_stage2_models.ipynb")); print("wrote")

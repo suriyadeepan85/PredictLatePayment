@@ -168,3 +168,37 @@ def test_currency_required(a, bundle):
 def test_build_fixture_helper_runs():
     files, _ = build_fixture(with_metrics=False)
     assert files["_report"]["replay_rows"] == 6
+
+
+# ---------------- step 2a: metrics key checks (spec 2.2) and the Model A fairness table
+
+@pytest.mark.parametrize("path", ["stage1.top20.late_in_top20", "model_a.calibration.0.actual_rate",
+                                  "b_vs_a.auc.ci_low", "b_vs_a.late_caught_diff", "b_vs_a.pr_auc",
+                                  "integrity.stage1.outcome_definition", "integrity.stage1"])
+def test_metrics_missing_nested_key_stops_build(a, bundle, path):
+    m = fixture_metrics()
+    m = json.loads(json.dumps(m))          # stages share dicts in the fixture; copy deeply
+    node, keys = m, path.split(".")
+    for k in keys[:-1]:
+        node = node[int(k)] if k.isdigit() else node[k]
+    del node[keys[-1]]
+    with pytest.raises(PC.PrecomputeError, match="metrics: missing"):
+        _build(a, bundle, metrics=m)
+
+
+def test_metrics_integrity_bundle_hash_must_match(a, bundle):
+    m = fixture_metrics()
+    m["integrity"]["stage1"]["model_version"] = {"model": "stage1_logistic", "bundle_sha256": "1" * 64,
+                                                 "data_sha256": "x"}
+    with pytest.raises(PC.PrecomputeError, match="re-run the notebooks"):
+        _build(a, bundle, metrics=m)                       # fixture bundle hash is "0" * 64
+    m["integrity"]["stage1"]["model_version"]["bundle_sha256"] = "0" * 64
+    assert _build(a, bundle, metrics=m)["metrics.json"] == m
+
+
+def test_model_a_fairness_copied_and_reported(a, bundle):
+    fa = fixture_fairness("model_a_logistic", ("country_code", "hist_group"))
+    files = _build(a, bundle, fairness={"stage1": fixture_fairness(), "model_a": fa, "model_b": None})
+    assert files["fairness.json"]["model_a"] == fa
+    assert files["_report"]["fairness_tables"] == ["stage1", "model_a"]
+    assert files["_report"]["metrics_stages"] == ["stage1", "stage1_xgboost", "model_a", "model_b"]
