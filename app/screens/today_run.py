@@ -30,8 +30,14 @@ def _reset_cutoffs():
     ss["sl_medium"], ss["sl_high"] = ss["cutoffs"]["medium"], ss["cutoffs"]["high"]
 
 
-def run_line(when: str, model: str, scored: int, likely_late: int) -> str:
-    return f"{when} · {model} · {scored:,} invoices scored · {likely_late:,} Likely late"
+def run_line(when: str, model: str, scored: int, likely_late: int, due_on_receipt: int = 0,
+             scored_at: str = "") -> str:
+    out = f"{when} · {model} · {scored:,} invoices scored · {likely_late:,} Likely late"
+    if due_on_receipt:
+        out += f" (incl. {due_on_receipt:,} due on receipt, shown as monitor)"
+    if scored_at:
+        out += f" · scores computed at {scored_at[-5:]}"
+    return out
 
 
 def run_batch(ss, data: dict) -> None:
@@ -41,11 +47,14 @@ def run_batch(ss, data: dict) -> None:
         sc = C.session_ibm_scores(ss, data)
         model = RUN_MODEL[ds] if sc.get("b") else C.MODEL_NAMES["model_a"]
     else:
-        C.session_scores(ss, data)
+        sc = C.session_scores(ss, data)
         model = RUN_MODEL[ds]
     df = C.current_table(ss, data)
+    high = df["band"] == "high"
     S.add_run_line(ss, {"time": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "model": model,
-                        "scored": int(len(df)), "likely_late": int((df["band"] == "high").sum())})
+                        "scored": int(len(df)), "likely_late": int(high.sum()),
+                        "due_on_receipt": int((high & df["due_on_receipt"]).sum()),
+                        "scored_at": str(sc.get("scored_at") or "")})
 
 
 def _run(data: dict):
@@ -62,6 +71,7 @@ def _cards(df, ds: str, rate: float) -> None:
     suffix = "USD" if ds == "invoice_set" else f"({C.CURRENCY_NOT_STATED})"
     s = C.summary(df, value_col)
     st.markdown(C.band_card_css(), unsafe_allow_html=True)
+    n_dor_high = int(((df["band"] == "high") & df["due_on_receipt"]).sum())
     cols = st.columns(3)
     for col, band in zip(cols, ("high", "medium", "low")):
         exp = float(df.loc[df["band"] == band, "exposure"].sum())
@@ -69,6 +79,8 @@ def _cards(df, ds: str, rate: float) -> None:
             st.metric(f"{C.LABELS[band]}: invoices", s[band]["count"])
             st.caption(f"Total invoice value: {C.money(s[band]['value'])} {suffix}")
             st.caption(f"Exposure: {C.money(exp)} {suffix}")
+            if band == "high" and n_dor_high:
+                st.caption(f"Includes {n_dor_high:,} due on receipt (shown as monitor).")
     cols = st.columns(3)
     cols[0].metric(f"Total outstanding invoice value ({unit})", C.money(s["total_value"]))
     cols[1].metric(f"Estimated late-payment exposure ({unit})", C.money(s["total_exposure"]),
@@ -132,7 +144,7 @@ def render(data: dict, ds: str) -> None:
               help="Today's batch is scored; the scores are kept for this session.")
     st.subheader("Run log")
     for line in ss["run_log"]:
-        st.markdown(f"- {run_line(line['time'], line['model'], line['scored'], line['likely_late'])}")
+        st.markdown(f"- {run_line(line['time'], line['model'], line['scored'], line['likely_late'], line.get('due_on_receipt', 0), line.get('scored_at', ''))}")
     if ds == "ibm_set":
         sc = C.session_ibm_scores(ss, data)
         st.caption("The invoice-day score (history only) of each invoice is shown as an earlier "

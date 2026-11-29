@@ -127,6 +127,15 @@ def gain_not_reliable(metrics: dict | None) -> bool:
     return bool(lines) and all(ME.interval_includes_zero(x) for x in lines)
 
 
+def wrong_way_not_reliable(evaluation: dict | None, metrics: dict | None) -> bool:
+    """Second clause of the wrong-way sentence (D-141): follows the AUC interval of the test file
+    (``b_vs_a``) when it is present, as the evidence page does; otherwise validation (read)."""
+    auc = ((evaluation or {}).get("b_vs_a") or {}).get("auc")
+    if isinstance(auc, dict):
+        return ME.interval_includes_zero(auc)
+    return gain_not_reliable(metrics)
+
+
 def whatif_frame(w: dict) -> pd.DataFrame:
     """Long frame for the chart: Model B curve plus the two flat lines (figures, not scores)."""
     flat = w.get("flat_lines") or {}

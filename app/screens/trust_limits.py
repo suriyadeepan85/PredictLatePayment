@@ -65,6 +65,8 @@ def render(data: dict, ds: str) -> None:
 
     st.subheader("Tested once on unseen invoices")
     st.caption(f"{ME.TEST_LABEL}. The cut-offs were saved before the test and never moved.")
+    if ds == "ibm_set":
+        st.caption(C.STAGE2_SYNTHETIC)
     st.markdown("\n".join(f"- {x}" for x in tested_lines(evaluation, ds)))
 
     st.subheader("Fairness checked")

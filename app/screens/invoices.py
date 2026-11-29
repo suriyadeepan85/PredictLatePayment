@@ -170,7 +170,8 @@ def _detail_ibm(row, data: dict) -> None:
                f"on Today's run. Actions follow our fairness rule with each score's own fairness table, "
                f"checked at 20% flagged. Exposure: {C.CURRENCY_NOT_STATED}.")
     st.write(R.SAME_INVOICE)
-    st.warning(R.wrong_way_sentence(R.gain_not_reliable(ME.load_metrics())))
+    st.warning(R.wrong_way_sentence(
+        R.wrong_way_not_reliable(ME.load_json(ME.evaluation_path()), ME.load_metrics())))
     if bs is None:
         st.warning(f"History plus notes cannot be scored: {sc.get('notes_error') or 'not available'}.")
 

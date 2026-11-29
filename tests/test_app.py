@@ -26,6 +26,7 @@ from app import state as S  # noqa: E402
 from app.screens import common as C  # noqa: E402
 from app.screens import invoices as INV  # noqa: E402
 from app.screens import stage2_recheck as R  # noqa: E402
+from app.screens import today_run  # noqa: E402
 from app.screens import model_evidence as ME  # noqa: E402
 
 APP = str(ROOT / "app" / "streamlit_app.py")
@@ -892,7 +893,8 @@ def test_a15_detail_same_invoice_lines_and_labels():
     assert R.WRONG_WAY == ("Notes can move a single invoice's score the wrong way; on the evidence "
                            "page, the gain from notes is not statistically reliable.")
     shown = [str(w.value) for w in at.warning]
-    assert (R.WRONG_WAY in shown) == R.gain_not_reliable(ME.load_metrics())
+    assert (R.WRONG_WAY in shown) == R.wrong_way_not_reliable(
+        ME.load_json(ME.evaluation_path()), ME.load_metrics())
     assert sum("the wrong way" in x for x in shown + [str(c.value) for c in at.caption]) == 1
     assert "What changed" in t and R.YES_HEADING in t and R.MOVED_HEADING in t
     assert R.MOVED_CAPTION in [str(c.value) for c in at.caption]
@@ -1389,3 +1391,45 @@ def test_t028_page_test_file_without_validation_file(test_file, tmp_path, monkey
     t = page_text(at)
     assert "only test-set figures are shown" in t and ME.test_worked_capture(E["stage1"]) in t
     assert not evidence_page("ibm_set").exception
+
+
+def test_t036_m1_wrong_way_second_clause_follows_test_file():
+    inc, exc = {"includes_zero": True}, {"includes_zero": False}
+    val_all_zero = {"b_vs_a": {"auc": inc, "pr_auc": inc, "top20_capture": inc}}
+    test_excl = {"b_vs_a": {"auc": exc, "pr_auc": inc, "top20_capture": inc}}
+    test_incl = {"b_vs_a": {"auc": inc, "pr_auc": inc, "top20_capture": inc}}
+    # test file present, AUC interval excludes zero: first clause alone, even if validation says "not reliable"
+    assert not R.wrong_way_not_reliable(test_excl, val_all_zero)
+    assert R.wrong_way_sentence(R.wrong_way_not_reliable(test_excl, val_all_zero)) == R.WRONG_WAY_SHORT
+    # test file present and its AUC interval includes zero: long form
+    assert R.wrong_way_not_reliable(test_incl, {"b_vs_a": {"auc": exc}})
+    # no test file: validation decides
+    assert R.wrong_way_not_reliable(None, val_all_zero)
+    assert not R.wrong_way_not_reliable(None, {"b_vs_a": {"auc": exc}})
+
+
+def test_t036_m1_detail_with_test_file_shows_first_clause_only(monkeypatch, tmp_path):
+    import json
+    f = tmp_path / "metrics.json"
+    f.write_text(json.dumps({"b_vs_a": {"auc": {"includes_zero": False}}}), encoding="utf-8")
+    monkeypatch.setenv("EVALUATION_METRICS_PATH", str(f))
+    at = detail("ibm_set", "2001")
+    shown = [str(w.value) for w in at.warning]
+    assert R.WRONG_WAY_SHORT in shown and R.WRONG_WAY not in shown
+
+
+def test_t036_m5_run_line_shows_score_time_and_due_on_receipt():
+    line = today_run.run_line("2026-11-29 15:01:02", "Model", 9654, 1189, 70, "2026-11-29 14:05")
+    assert line.endswith("1,189 Likely late (incl. 70 due on receipt, shown as monitor) "
+                         "· scores computed at 14:05")
+    assert today_run.run_line("t", "m", 320, 27) == "t · m · 320 invoices scored · 27 Likely late"
+
+
+def test_t036_m2_synthetic_caption_above_test_figures_on_trust_page(test_file):
+    at = app_for("ibm_set", page="Trust and limits")
+    vis = [v for _, v in _visible(at)]
+    cap = next(i for i, v in enumerate(vis) if C.STAGE2_SYNTHETIC in v)
+    fig = next(i for i, v in enumerate(vis) if v.startswith("- ") and "Ranking score" in v or "Ranking score" in v)
+    assert cap < fig
+    assert not [v for v in page_text(app_for("invoice_set", page="Trust and limits")).split("\n")
+                if C.STAGE2_SYNTHETIC in v]
