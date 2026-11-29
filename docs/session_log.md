@@ -63,3 +63,4 @@ A short, dated summary of each working session (D-106). It gives a fresh session
 - Owner review (voice) produced the first UX cut (D-149; spec section 11): T-029 and T-031/T-034/T-037 business charts notebook 09 (figures equal the Evaluator's file), T-030/T-033/T-036 screens. D-150 (no calendar inputs; 75 due-on-receipt invoices), D-153 (split 262 chase / 857 review / 70 monitor).
 - QA T-032 (1 major: jargon outside technical details), review T-035 (2 majors: reliability sentence read validation not test; IBM charts lacked the synthetic caveat), recheck T-038 ready. Merged `ux-first-cut` into main. 281 tests.
 - Owner approved the spec caption wording and the stricter chart-title tests (D-154). Open: second merge items on instruction.
+- Demo script `docs/demo_script.md` written (5 minutes, click by click); Claude Doc "Late Payment Prototype v2" got a "Final results and status" section at the top (Nov 29).
