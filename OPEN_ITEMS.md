@@ -28,6 +28,7 @@ Format and rules: `specs/methodology.md`. Seeded November 26, 2026.
 | Q-020 | D-102's second condition (flag rate above 1.25 times the group's own late rate) almost never triggers when the late rate is high and only 20% are flagged (IBM Stage 2: 43% late), so country 406 at 3.2 times the overall false-alarm rate passes. Keep as is, or compare the group's share of flags with its share of late invoices instead? Claude recommends the share comparison | OPEN | Owner | G3 |
 | Q-021 | App spec v0.3 estimates 9.0 hours against an 8-hour budget. Accept 9 hours, with the build stopping at the cut line (minimum hosted Stage 1 demo, 6.25 hours) if time runs out? Claude recommends yes | RESOLVED (D-121) | Owner | App build |
 | Q-022 | Add a secret scan and a Terraform security check (DevOps Engineer) now, for the hackathon? Minutes to add, no tokens. Claude recommends yes | OPEN | Owner | Hosting |
+| Q-023 | G3 verdict (D-143): M4 fails under D-102 for five Stage 1 groups; `ml_engineer.md` M4 still words the old D-022 rule (under which it would pass). Accept G3 with the documented mitigation (those groups always go to "review", already built), or hold? Claude recommends: keep D-102, record "M4 not met; mitigated by review routing", accept G3 with that condition, and correct M4's wording to D-102 | RESOLVED (D-146) | Owner | Evidence page, deck |
 
 ## Assumptions
 

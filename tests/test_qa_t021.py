@@ -163,11 +163,10 @@ def test_qa_git_no_models_data_env_or_logs_tracked():
     assert bad == []
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT T-021-m4: 7 chart images are tracked under docs/img/ "
-                                       "(T-021 brief item 6: no images tracked)")
-def test_qa_git_no_images_tracked():
+def test_qa_git_images_only_aggregate_charts():
+    """D-144 (owner, Nov 29): aggregate evidence charts may be tracked, only under docs/img/."""
     imgs = [f for f in _tracked() if re.search(r"\.(png|jpe?g|gif|svg|webp)$", f.lower())]
-    assert imgs == []
+    assert all(f.startswith("docs/img/") for f in imgs), imgs
 
 
 # ================================================================ part 2: real files
