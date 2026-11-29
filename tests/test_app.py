@@ -568,7 +568,15 @@ def test_a15_side_by_side_same_invoice_dates_lines_and_label():
         "540.00 (currency not stated)", "744.00 (currency not stated)"]
     t = page_text(at)
     assert "Both scores are for the same IBM-set invoice, never the invoice set." in t
-    assert R.WRONG_WAY in t
+    assert R.WRONG_WAY == ("Notes can move a single invoice's score the wrong way; on the evidence "
+                           "page, the gain from notes is not statistically reliable.")
+    assert R.WRONG_WAY_SHORT == "Notes can move a single invoice's score the wrong way."
+    shown = [str(w.value) for w in at.warning]
+    assert (R.WRONG_WAY in shown) == R.gain_not_reliable(ME.load_metrics())
+    assert sum("the wrong way" in x for x in shown + [str(c.value) for c in at.caption]) == 1
+    assert "What changed" in t and R.YES_HEADING in t and R.MOVED_HEADING in t
+    assert R.MOVED_CAPTION in [str(c.value) for c in at.caption]
+    assert "Only the note signals that read yes" not in t
     assert R.UPPER_BOUND == ("Upper bound: the value of knowing early that a dispute was logged, "
                              "read by a near-perfect rules-based reader. Validation on the "
                              "training period.")
@@ -588,11 +596,11 @@ def test_a15_notes_labelled_and_this_invoice_first():
     assert len(note_bodies) == 2
     assert "this invoice" in note_bodies[0] and "customer account" in note_bodies[1]
     assert caps.count("Synthetic note, anchored to a real dispute event") == 2
-    assert "Missing PO: yes" in page_text(at)
+    assert "Missing PO or contact: yes" in page_text(at)
     assert "A missing PO or contact detail was noted" in page_text(at)
     sig = frames(at)[2]
     assert dict(zip(sig["Signal"], sig["Read from the notes"])) == {
-        "Open dispute": "no", "Missing PO": "yes", "Promise to pay": "no", "Escalation": "no"}
+        "Open dispute": "no", "Missing PO or contact": "yes", "Promise to pay": "no", "Escalation": "no"}
 
 
 def test_a15_signals_not_available_without_notes():
@@ -633,9 +641,12 @@ def test_a15_draft_follows_notes_action_and_open_dispute_refusal():
 
 
 def test_stage2_pure_helpers():
-    assert R.what_changed({"open_dispute": "no", "escalation": "yes", "promise_to_pay": "not available"},
-                          [{"group": "Notes", "text": "x"}, {"group": "This invoice", "text": "y"}]
-                          ) == ["Escalation: yes", "x"]
+    assert R.yes_signals({"open_dispute": "no", "escalation": "yes", "promise_to_pay": "not available",
+                          "tone": "yes"}) == ["Escalation"]
+    assert R.yes_signals({"open_dispute": "no"}) == [] and R.yes_signals(None) == []
+    assert R.moved_score([{"group": "Notes", "text": "x"}, {"group": "This invoice", "text": "y"}]) == ["x"]
+    assert R.wrong_way_sentence(True) == R.WRONG_WAY
+    assert R.wrong_way_sentence(False) == "Notes can move a single invoice's score the wrong way."
     mine, acc = R.ordered_notes([{"scope": "customer account"}, {"scope": "this invoice"},
                                  {"scope": "another invoice"}])
     assert [n["scope"] for n in mine] == ["this invoice"]

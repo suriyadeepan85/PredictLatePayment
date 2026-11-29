@@ -25,12 +25,17 @@ from app.screens import model_evidence as ME
 # ---------------------------------------------------------------- wording (spec 3.6 and T-019 brief, verbatim)
 
 SAME_INVOICE = "Both scores are for the same IBM-set invoice, never the invoice set."
-WRONG_WAY = ("For some invoices the notes move the score the wrong way; judge the method on the "
-             "Model evidence page, not on one invoice.")
-# Coordinator wording (T-019): shown only while every Model A vs Model B interval in
-# metrics.json includes zero, so the claim always matches the evidence page.
-NOT_RELIABLE_LINE = ("Notes can move a score the wrong way for a single invoice; on the evidence "
-                     "page, the gain from notes is not statistically reliable.")
+# D-141: one wrong-way sentence. The second clause shows only while every Model A vs
+# Model B interval in metrics.json includes zero, so the claim matches the evidence page.
+WRONG_WAY_FIRST = "Notes can move a single invoice's score the wrong way"
+WRONG_WAY_SECOND = "on the evidence page, the gain from notes is not statistically reliable"
+WRONG_WAY = f"{WRONG_WAY_FIRST}; {WRONG_WAY_SECOND}."
+WRONG_WAY_SHORT = f"{WRONG_WAY_FIRST}."
+YES_HEADING = "Signals that read yes"
+NO_YES_SIGNAL = "No signal reads yes"
+MOVED_HEADING = "What moved the score"
+MOVED_CAPTION = ("Factors from the notes that raised the History plus notes estimate, including "
+                 "the absence of notes")
 NOTE_LABEL = "Synthetic note, anchored to a real dispute event"
 UPPER_BOUND = ("Upper bound: the value of knowing early that a dispute was logged, read by a "
                "near-perfect rules-based reader. Validation on the training period.")
@@ -43,7 +48,7 @@ OPEN_DISPUTE_NO_REMINDER = "Open dispute: no reminder"
 STAGE2_GROUPS = ["country_code", "hist_group"]
 
 # Signals as named on screen (spec 3.6; keys from score("model_b") in reports/T-018_handoff.md).
-MAIN_SIGNALS = [("open_dispute", "Open dispute"), ("missing_po_or_contact", "Missing PO"),
+MAIN_SIGNALS = [("open_dispute", "Open dispute"), ("missing_po_or_contact", "Missing PO or contact"),
                 ("promise_to_pay", "Promise to pay"), ("escalation", "Escalation")]
 OTHER_SIGNALS = [("open_claim", "Open claim"), ("dispute_reason", "Dispute reason"),
                  ("promised_days_vs_due", "Promised payment date vs due date (days)"),
@@ -116,12 +121,19 @@ def other_signals_table(signals: dict | None) -> pd.DataFrame:
                          "Read from the notes": [s.get(k, NOT_AVAILABLE) for k, _ in OTHER_SIGNALS]})
 
 
-def what_changed(signals: dict | None, reasons: list | None) -> list[str]:
-    """Only the signals that are yes and Model B's "Notes" reasons; no other cause is claimed."""
+def yes_signals(signals: dict | None) -> list[str]:
+    """Only the signals that read exactly "yes"."""
     s = signals or {}
-    out = [f"{SIGNAL_NAMES[k]}: yes" for k in YES_NO_KEYS if s.get(k) == "yes"]
-    out += [r.get("text", "") for r in reasons or [] if r.get("group") == "Notes"]
-    return out
+    return [SIGNAL_NAMES[k] for k in YES_NO_KEYS if s.get(k) == "yes"]
+
+
+def moved_score(reasons: list | None) -> list[str]:
+    """Model B's "Notes" reasons (what moved the score)."""
+    return [r.get("text", "") for r in reasons or [] if r.get("group") == "Notes"]
+
+
+def wrong_way_sentence(not_reliable: bool) -> str:
+    return WRONG_WAY if not_reliable else WRONG_WAY_SHORT
 
 
 def ordered_notes(notes: list | None) -> tuple[list, list]:
@@ -372,22 +384,24 @@ def render(data: dict) -> None:
             st.markdown(f"**{name}: {x['action']}**: {x['meaning']}"
                         + (f" ({x['reason']})" if x["reason"] else ""))
     st.write(SAME_INVOICE)
-    st.warning(WRONG_WAY)
-    if gain_not_reliable(ME.load_metrics()):
-        st.caption(NOT_RELIABLE_LINE)
+    st.warning(wrong_way_sentence(gain_not_reliable(ME.load_metrics())))
 
     signals = bscore["signals"] if bscore else None
     st.subheader("What changed")
     if bscore is None:
         st.write("Not available: History plus notes was not scored.")
     else:
-        changed = what_changed(signals, bscore["reasons"])
-        if changed:
-            st.markdown("\n".join(f"- {t}" for t in changed))
+        st.markdown(f"**{YES_HEADING}**")
+        yes = yes_signals(signals)
+        if yes:
+            st.markdown("\n".join(f"- {n}: yes" for n in yes))
         else:
-            st.write("No note signal reads yes, and no note raised this estimate.")
-        st.caption("Only the note signals that read yes and the notes that raised the History "
-                   "plus notes estimate are listed; no other cause is claimed.")
+            st.write(NO_YES_SIGNAL)
+        st.markdown(f"**{MOVED_HEADING}**")
+        st.caption(MOVED_CAPTION)
+        moved = moved_score(bscore["reasons"])
+        if moved:
+            st.markdown("\n".join(f"- {t}" for t in moved))
 
     st.subheader("Signals from the notes")
     st.caption("Display only: the model input is unchanged. \"not available\" means there was "
