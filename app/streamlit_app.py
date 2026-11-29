@@ -31,6 +31,23 @@ def _load(data_dir: str) -> dict:
     return C.load_app_data(data_dir)
 
 
+@st.cache_resource(show_spinner=False)
+def _load_notes(path: str, expected_sha256: str):
+    """Masked notes for live Model B scoring, read once per process through the scoring
+    module (path guard and SHA-256 check against manifest.json, spec 4.7)."""
+    return C.predict_module().load_notes(path, expected_sha256)
+
+
+def notes_loader(data: dict):
+    """A callable the Stage 2 screen uses to get the notes (loaded on first use)."""
+    def load():
+        sha = (data.get("manifest") or {}).get("notes_masked_sha256")
+        if not sha:
+            raise C.AppDataError("manifest.json has no notes_masked_sha256")
+        return _load_notes(str(S.notes_path()), sha)
+    return load
+
+
 # ---------------------------------------------------------------- password (4.4, I8)
 
 def password_gate() -> bool:
@@ -119,6 +136,7 @@ def main() -> None:
         return
     S.init_dates(ss, data["first_replay"], data["stage2_default"])
     S.init_cutoffs(ss, *C.stage1_defaults(data["thresholds"]))
+    data = {**data, "load_notes": notes_loader(data)}
     page = sidebar(data)
     screens = {
         "Start here": start_here.render,

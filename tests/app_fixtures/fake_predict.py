@@ -24,11 +24,65 @@ REASONS_1002 = [
 REASONS_OTHER = [{"group": "Payment history", "text": "Paid late recently"}]
 
 
+# Stage 2 (T-019). Fixture thresholds for model_a and model_b: medium 0.3, high 0.5.
+PROBS_A = {"2000": 0.90, "2001": 0.45, "2002": 0.55, "2003": 0.35}
+PROBS_B = {"2000": 0.90, "2001": 0.62, "2002": 0.40, "2003": 0.80}
+NA = "not available"
+_NO_NOTES = {"has_invoice_note": "no", "open_dispute": NA, "missing_po_or_contact": NA,
+             "promise_to_pay": NA, "escalation": NA, "open_claim": NA, "dispute_reason": NA,
+             "promised_days_vs_due": NA, "contacts_30d": "0", "tone": NA}
+SIGNALS = {
+    "2001": {**_NO_NOTES, "has_invoice_note": "yes", "open_dispute": "no",
+             "missing_po_or_contact": "yes", "promise_to_pay": "no", "escalation": "no",
+             "open_claim": "no", "dispute_reason": "not stated", "contacts_30d": "2", "tone": "neutral"},
+    "2002": dict(_NO_NOTES),
+    "2003": {**_NO_NOTES, "has_invoice_note": "yes", "open_dispute": "yes",
+             "missing_po_or_contact": "no", "promise_to_pay": "no", "escalation": "yes",
+             "open_claim": "no", "dispute_reason": "wrong amount", "contacts_30d": "1",
+             "tone": "negative"},
+}
+LABEL = "Synthetic note, anchored to a real dispute event"
+
+
+def _note(nid, date, inv, scope, text):
+    return {"note_id": nid, "note_date": date, "invoice_id": inv, "scope": scope,
+            "author_role": "collector", "channel": "email", "note_text": text, "source_label": LABEL}
+
+
+NOTES = {
+    # account note first in time; the screen must still list "this invoice" first
+    "2001": [_note("N1", "2020-01-05", None, "customer account", "Account review call held."),
+             _note("N2", "2020-02-01", "2001", "this invoice", "Customer asked for the PO number.")],
+    "2002": [],
+    "2003": [_note("N3", "2020-02-10", "2003", "this invoice", "Customer disputes the amount.")],
+}
+REASONS_B = {
+    "2001": [{"group": "Payment history", "text": "Paid late recently"},
+             {"group": "Notes", "text": "A missing PO or contact detail was noted"}],
+}
+NOTES_LOADED: list[tuple[str, str]] = []
+
+
+def load_notes(path, expected_sha256):
+    NOTES_LOADED.append((str(path), expected_sha256))
+    return pd.DataFrame({"note_id": ["N1", "N2", "N3"]})
+
+
 def score(model, rows, notes=None):
-    if model != "stage1":
-        raise NotImplementedError("fixture double covers Stage 1 only")
     CALLS.append((model, len(rows)))
     ids = rows["invoice_id"].astype(str)
+    if model == "model_a":
+        return pd.DataFrame({"invoice_id": ids.tolist(), "probability": [PROBS_A[i] for i in ids],
+                             "reasons": [REASONS_OTHER for _ in ids]}, index=rows.index)
+    if model == "model_b":
+        if notes is None:
+            raise ValueError("model_b needs the masked notes")
+        return pd.DataFrame({"invoice_id": ids.tolist(), "probability": [PROBS_B[i] for i in ids],
+                             "reasons": [REASONS_B.get(i, REASONS_OTHER) for i in ids],
+                             "signals": [SIGNALS[i] for i in ids],
+                             "notes": [NOTES[i] for i in ids]}, index=rows.index)
+    if model != "stage1":
+        raise ValueError(model)
     return pd.DataFrame({
         "invoice_id": ids.tolist(),
         "probability": [PROBS[i] for i in ids],

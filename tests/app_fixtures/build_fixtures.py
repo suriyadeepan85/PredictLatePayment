@@ -128,6 +128,7 @@ THRESHOLDS = {
 }
 
 MANIFEST = {"first_replay_posting_date": FIRST_REPLAY, "precompute_date": "2026-11-28",
+            "notes_masked_sha256": "fixture-notes-sha",
             "sha256": {"notes_masked.csv": "fixture", "stage1_logistic.joblib": "fixture",
                        "model_a_logistic.joblib": "fixture", "model_b_logistic.joblib": "fixture"}}
 
@@ -145,14 +146,33 @@ def stage1_rows() -> pd.DataFrame:
 
 
 def stage2_rows() -> pd.DataFrame:
+    """2000 is a training-period invoice (excluded from the screen, D-137); 2001 to 2003 are
+    test-period invoices. 2001 has notes (chase), 2002 has none, 2003 has an open dispute."""
     return pd.DataFrame({
-        "invoice_id": ["2001", "2002"], "customer_label": ["Customer 0007", "Customer 0008"],
-        "amount": [1200.0, 900.0],
-        "invoice_date": pd.to_datetime(["2020-01-20", "2020-01-25"]),
-        "due_date": pd.to_datetime(["2020-02-20", "2020-03-01"]),
-        "stage2_date": pd.to_datetime(["2020-02-10", "2020-02-20"]),
-        "country_code": ["406", "407"], "hist_group": ["enough", "enough"],
+        "invoice_id": ["2000", "2001", "2003", "2002"],
+        "customer_label": ["Customer 0009", "Customer 0007", "Customer 0010", "Customer 0008"],
+        "customer_key": ["k" * 16, "a" * 16, "c" * 16, "b" * 16],
+        "amount": [700.0, 1200.0, 500.0, 900.0],
+        "invoice_date": pd.to_datetime(["2013-03-01", "2020-01-20", "2020-01-22", "2020-01-25"]),
+        "due_date": pd.to_datetime(["2013-03-31", "2020-02-20", "2020-02-25", "2020-03-01"]),
+        "stage2_date": pd.to_datetime(["2013-03-21", "2020-02-10", "2020-02-15", "2020-02-20"]),
+        "country_code": ["406", "406", "407", "407"], "hist_group": ["enough"] * 4,
     })
+
+
+WHATIF = {
+    "tag": "What-if (hypothetical)",
+    "label": ("Upper bound: the value of knowing early that a dispute was logged, read by a "
+              "near-perfect rules-based reader. Validation on the training period."),
+    "metric": "AUC", "x_axis": "Share of disputes logged by the Stage 2 day",
+    "curve": [{"noted_share": s, "model_b_auc": a, "auc_min": a - 0.004, "auc_max": a + 0.005}
+              for s, a in [(0.0, 0.781), (0.2, 0.785), (0.4, 0.8), (0.6, 0.81), (0.7, 0.816),
+                           (0.8, 0.826), (1.0, 0.848)]],
+    "range_note": "auc_min and auc_max: range over 5 note generations (fixture)",
+    "app_default_noted_share": 0.7, "app_default_source": "A-008",
+    "flat_lines": {"model_a": {"auc": 0.79, "label": "Model A, history only (no notes)"},
+                   "ceiling": {"auc": 0.867, "label": "evaluation-only ceiling model"}},
+}
 
 
 def write_fixture_dir(out: Path) -> Path:
@@ -161,6 +181,7 @@ def write_fixture_dir(out: Path) -> Path:
     stage1_rows().to_parquet(out / "stage1_rows.parquet", index=False)
     stage2_rows().to_parquet(out / "stage2_rows.parquet", index=False)
     for name, obj in [("fairness.json", FAIRNESS), ("thresholds.json", THRESHOLDS),
-                      ("manifest.json", MANIFEST), ("metrics.json", METRICS)]:
+                      ("manifest.json", MANIFEST), ("metrics.json", METRICS),
+                      ("whatif.json", WHATIF)]:
         (out / name).write_text(json.dumps(obj, indent=2), encoding="utf-8")
     return out

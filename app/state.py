@@ -35,6 +35,13 @@ def model_dir() -> Path:
     return Path(os.environ.get("MODEL_DIR") or REPO_ROOT / "models")
 
 
+def notes_path() -> Path:
+    """NOTES_PATH setting (default data/synthetic/notes_masked.csv). Read only through
+    the scoring module's load_notes, which refuses raw-notes paths and a hash that differs
+    from manifest.json (spec 4.7)."""
+    return Path(os.environ.get("NOTES_PATH") or REPO_ROOT / "data" / "synthetic" / "notes_masked.csv")
+
+
 def init(state: MutableMapping) -> None:
     """Set session defaults once."""
     state.setdefault("session_id", uuid.uuid4().hex[:12])

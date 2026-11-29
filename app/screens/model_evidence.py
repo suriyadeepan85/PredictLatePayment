@@ -22,6 +22,14 @@ import streamlit as st
 from app import state as S
 from app.screens import common as C
 
+# ---------------------------------------------------------------- calibration sentence (D-140)
+# Shown for a probability group whose average estimate is below its actual late rate by more
+# than CALIBRATION_LOW_GAP (a share: 0.05 = 5 percentage points) and which holds at least
+# CALIBRATION_LOW_MIN_INVOICES invoices.
+CALIBRATION_LOW_TEXT = "Estimates in this range run a little low"
+CALIBRATION_LOW_GAP = 0.05
+CALIBRATION_LOW_MIN_INVOICES = 30
+
 # ---------------------------------------------------------------- wording (spec 3.8, verbatim where quoted)
 
 VALIDATION_LABEL = "Validation on the training period"
@@ -241,10 +249,30 @@ def practical_line(b_vs_a: dict, invoices) -> str:
             f"riskiest 20%{on}.")
 
 
+def runs_low(r: dict) -> bool:
+    """D-140: the group's stored average estimate is below its stored actual late rate by more
+    than the gap, and the group is large enough. A comparison of stored values, not a metric."""
+    try:
+        gap = float(r["actual_rate"]) - float(r["mean_predicted"])
+        n = float(r["invoices"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return gap > CALIBRATION_LOW_GAP + 1e-12 and n >= CALIBRATION_LOW_MIN_INVOICES
+
+
+def _calibration_note(r: dict) -> str:
+    notes = []
+    if float(r["invoices"]) < SMALL_SAMPLE_UNDER:
+        notes.append(SMALL_SAMPLE)
+    if runs_low(r):
+        notes.append(CALIBRATION_LOW_TEXT)
+    return "; ".join(notes)
+
+
 def calibration_table(m: dict) -> pd.DataFrame:
     rows = [{"Probability group": r["group"], "Invoices": count(r["invoices"]),
              "Average estimate": pct(r["mean_predicted"]), "Actual late rate": pct(r["actual_rate"]),
-             "Note": SMALL_SAMPLE if float(r["invoices"]) < SMALL_SAMPLE_UNDER else ""}
+             "Note": _calibration_note(r)}
             for r in m.get("calibration") or []]
     return pd.DataFrame(rows, columns=["Probability group", "Invoices", "Average estimate",
                                        "Actual late rate", "Note"])
@@ -259,7 +287,8 @@ def calibration_line(m: dict) -> str:
     note = f", {SMALL_SAMPLE}" if float(row["invoices"]) < SMALL_SAMPLE_UNDER else ""
     return (f"Does a 70% estimate mean about 70% late? In the {row['group']} group "
             f"({count(row['invoices'])} invoices{note}), the average estimate is "
-            f"{pct(row['mean_predicted'])} and {pct(row['actual_rate'])} turned out late.")
+            f"{pct(row['mean_predicted'])} and {pct(row['actual_rate'])} turned out late."
+            + (f" {CALIBRATION_LOW_TEXT}." if runs_low(row) else ""))
 
 
 def why_flagged(row: dict, limits: dict) -> str:

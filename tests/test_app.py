@@ -1,4 +1,4 @@
-"""Screen tests for the app (specs/app.md section 7: A1, A3, A10 to A12, A16, A18,
+"""Screen tests for the app (specs/app.md section 7: A1, A3, A10 to A12, A15, A16, A18,
 and the Draft button part of A9). Run on the fixture folder in tests/app_fixtures/
 with a marked test double for src.model.predict; no raw data, models or browser.
 """
@@ -22,6 +22,7 @@ import fake_predict  # noqa: E402  (TEST DOUBLE)
 
 from app import state as S  # noqa: E402
 from app.screens import common as C  # noqa: E402
+from app.screens import stage2_recheck as R  # noqa: E402
 
 APP = str(ROOT / "app" / "streamlit_app.py")
 PW = "fixture-password"
@@ -232,16 +233,17 @@ def test_a11_smoke_every_screen_and_go_button():
     at = go(at, "Start here")
     assert C.MASKED_LINE in texts(at)
     go_buttons = [b.key for b in at.button if str(b.key).startswith("go_")]
-    assert go_buttons == ["go_1", "go_2", "go_3", "go_5"]   # step 4 hidden until built
+    assert go_buttons == ["go_1", "go_2", "go_3", "go_4", "go_5"]
     for key in go_buttons:
         at = go(at, "Start here")
         at.button(key=key).click().run()
         assert not at.exception
-        assert at.session_state["page"] in ("Dashboard", "Invoice detail", "Model evidence")
+        assert at.session_state["page"] in ("Dashboard", "Invoice detail", "Stage 2 re-check",
+                                            "Model evidence")
     assert at.session_state["page"] == "Model evidence"
     assert "Coming next" not in texts(at)
     at = go(at, "Stage 2 re-check")
-    assert "Coming next" in texts(at)
+    assert "Coming next" not in texts(at)
 
 
 def test_a11_dashboard_and_detail_content():
@@ -513,3 +515,157 @@ def test_screens_do_not_import_metrics():
         src = f.read_text()
         assert "sklearn" not in src, f
     assert "sklearn" not in (ROOT / "app" / "streamlit_app.py").read_text()
+
+
+# ---------------------------------------------------------------- A15 Stage 2 side by side (T-019)
+
+def stage2_page(date=None) -> AppTest:
+    at = login(new_app())
+    if date is not None:
+        at.session_state["stage2_date"] = date
+        at.session_state["stage2_picker"] = date
+    return go(at, "Stage 2 re-check")
+
+
+def frames(at: AppTest) -> list[pd.DataFrame]:
+    out = []
+    for d in at.dataframe:
+        v = d.value
+        out.append(v.data if hasattr(v, "data") else v)
+    return out
+
+
+def test_a15_queue_test_period_only_with_history_only_probability():
+    at = stage2_page()
+    q = frames(at)[0]
+    # default Stage 2 date: earliest test-period Stage 2 date (2020-02-10); the training-period
+    # invoice 2000 (Stage 2 date 2013-03-21, earlier) is never shown (D-137)
+    assert at.session_state["stage2_date"] == dt.date(2020, 2, 10)
+    assert q["Invoice ID"].tolist() == ["2001"]
+    assert list(q.columns) == ["Customer", "Invoice ID", "Due date", "Stage 2 date",
+                               "History only probability", "Status"]
+    assert q["History only probability"].tolist() == [0.45]
+    assert set(q["Status"]) == {"Re-check due; unpaid on its Stage 2 date"}
+    at = stage2_page(dt.date(2020, 3, 1))
+    q = frames(at)[0]
+    assert q["Invoice ID"].tolist() == ["2001", "2003", "2002"]
+    assert q["History only probability"].tolist() == [0.45, 0.35, 0.55]
+    assert all(str(c).startswith("Customer ") for c in q["Customer"])
+
+
+def test_a15_side_by_side_same_invoice_dates_lines_and_label():
+    at = stage2_page()
+    sbs = frames(at)[1].set_index("")
+    assert list(sbs.columns) == ["History only", "History plus notes"]
+    assert sbs.loc["Invoice ID"].tolist() == ["2001", "2001"]
+    assert sbs.loc["Assessed", "History only"] == "as of the invoice date (2020-01-20)"
+    assert sbs.loc["Assessed", "History plus notes"] == "on the Stage 2 date (2020-02-10)"
+    assert sbs.loc["Probability"].tolist() == ["0.450", "0.620"]
+    assert sbs.loc["Label"].tolist() == ["Watch", "Likely late"]
+    # D-102 with each model's own table: country 406 is OK for Model B -> chase
+    assert sbs.loc["Action"].tolist() == ["monitor", "chase"]
+    assert sbs.loc["Exposure (amount × probability)"].tolist() == [
+        "540.00 (currency not stated)", "744.00 (currency not stated)"]
+    t = page_text(at)
+    assert "Both scores are for the same IBM-set invoice, never the invoice set." in t
+    assert R.WRONG_WAY in t
+    assert R.UPPER_BOUND == ("Upper bound: the value of knowing early that a dispute was logged, "
+                             "read by a near-perfect rules-based reader. Validation on the "
+                             "training period.")
+    assert R.UPPER_BOUND in t
+    assert "What-if (hypothetical)" in t
+    assert "USD" not in "\n".join(f.to_csv() for f in frames(at)[:2])
+    for banned in ("customer_key", "aaaaaaaaaaaaaaaa", "disputed", "Disputed"):
+        assert banned not in t
+    assert ("model_b", 1) in fake_predict.CALLS
+
+
+def test_a15_notes_labelled_and_this_invoice_first():
+    at = stage2_page()
+    md = [str(e.value) for e in at.markdown]
+    caps = [str(e.value) for e in at.caption]
+    note_bodies = [m for m in md if "Customer asked for the PO number." in m or "Account review call held." in m]
+    assert len(note_bodies) == 2
+    assert "this invoice" in note_bodies[0] and "customer account" in note_bodies[1]
+    assert caps.count("Synthetic note, anchored to a real dispute event") == 2
+    assert "Missing PO: yes" in page_text(at)
+    assert "A missing PO or contact detail was noted" in page_text(at)
+    sig = frames(at)[2]
+    assert dict(zip(sig["Signal"], sig["Read from the notes"])) == {
+        "Open dispute": "no", "Missing PO": "yes", "Promise to pay": "no", "Escalation": "no"}
+
+
+def test_a15_signals_not_available_without_notes():
+    at = stage2_page(dt.date(2020, 3, 1))
+    at.selectbox(key="s2_pick").set_value("2002").run()
+    assert not at.exception
+    sig = frames(at)[2]
+    assert set(sig["Read from the notes"]) == {"not available"}
+    assert "No notes for this invoice or its account" in page_text(at)
+    # wrong way for this invoice: notes lower the score
+    sbs = frames(at)[1].set_index("")
+    assert sbs.loc["Probability"].tolist() == ["0.550", "0.400"]
+
+
+def test_a15_model_b_scored_once_per_invoice_per_session():
+    at = stage2_page(dt.date(2020, 3, 1))
+    at.selectbox(key="s2_pick").set_value("2001").run()
+    at.selectbox(key="s2_pick").set_value("2002").run()
+    at.selectbox(key="s2_pick").set_value("2001").run()
+    b_calls = [c for c in fake_predict.CALLS if c[0] == "model_b"]
+    assert len(b_calls) == len(set(at.session_state["stage2_b"].keys())) == 2
+    assert [c for c in fake_predict.CALLS if c[0] == "model_a"] == [("model_a", 3)]
+
+
+def test_a15_draft_follows_notes_action_and_open_dispute_refusal():
+    at = stage2_page(dt.date(2020, 3, 1))
+    at.selectbox(key="s2_pick").set_value("2001").run()
+    assert at.button(key="s2_draft_btn")
+    at.button(key="s2_draft_btn").click().run()
+    assert not at.exception
+    assert at.session_state["drafts_used"] == 1
+    assert "1200.00 (currency not stated)" in at.session_state["draft_text"].replace(",", "")
+    at.selectbox(key="s2_pick").set_value("2003").run()
+    assert "Open dispute: no reminder" in texts(at)
+    assert not [b for b in at.button if b.key == "s2_draft_btn"]
+    at.selectbox(key="s2_pick").set_value("2002").run()     # Watch under History plus notes
+    assert not [b for b in at.button if b.key == "s2_draft_btn"]
+
+
+def test_stage2_pure_helpers():
+    assert R.what_changed({"open_dispute": "no", "escalation": "yes", "promise_to_pay": "not available"},
+                          [{"group": "Notes", "text": "x"}, {"group": "This invoice", "text": "y"}]
+                          ) == ["Escalation: yes", "x"]
+    mine, acc = R.ordered_notes([{"scope": "customer account"}, {"scope": "this invoice"},
+                                 {"scope": "another invoice"}])
+    assert [n["scope"] for n in mine] == ["this invoice"]
+    assert [n["scope"] for n in acc] == ["customer account", "another invoice"]
+    inc = {"includes_zero": True}
+    exc = {"includes_zero": False}
+    assert R.gain_not_reliable({"b_vs_a": {"auc": inc, "pr_auc": inc, "top20_capture": inc}})
+    assert not R.gain_not_reliable({"b_vs_a": {"auc": inc, "pr_auc": exc, "top20_capture": inc}})
+    assert not R.gain_not_reliable({})
+    rows = FX.stage2_rows()
+    assert C.stage2_test_rows(rows, {})["invoice_id"].tolist() == ["2001", "2003", "2002"]
+    assert C.stage2_test_rows(rows, {"stage2_test_start": "2020-01-21"})["invoice_id"].tolist() == ["2003", "2002"]
+    assert C.load_app_data(str(S.app_data_dir()))["stage2_default"] == dt.date(2020, 2, 10)
+
+
+# ---------------------------------------------------------------- D-140 calibration sentence
+
+def test_d140_calibration_sentence_limits():
+    def cal(n, est, act):
+        return {"calibration": [{"group": "0.7-0.8", "invoices": n, "mean_predicted": est,
+                                 "actual_rate": act}]}
+    assert ME.CALIBRATION_LOW_TEXT == "Estimates in this range run a little low"
+    assert ME.CALIBRATION_LOW_GAP == 0.05 and ME.CALIBRATION_LOW_MIN_INVOICES == 30
+    real = cal(74, 0.739, 0.824)          # Stage 1, 0.7-0.8 (D-140 example)
+    assert ME.calibration_table(real)["Note"].tolist() == ["Estimates in this range run a little low"]
+    assert ME.calibration_line(real).endswith("turned out late. Estimates in this range run a little low.")
+    assert ME.calibration_table(cal(29, 0.739, 0.824))["Note"].tolist() == ["small sample"]
+    assert ME.calibration_table(cal(30, 0.739, 0.824))["Note"].tolist() == [ME.CALIBRATION_LOW_TEXT]
+    assert ME.calibration_table(cal(100, 0.75, 0.80))["Note"].tolist() == [""]     # exactly 5 points
+    assert ME.calibration_table(cal(100, 0.80, 0.70))["Note"].tolist() == [""]     # runs high
+    assert "run a little low" not in ME.calibration_line(cal(100, 0.75, 0.80))
+    # fixture file: no group qualifies (Model B 0.7-0.8 has 12 invoices)
+    assert "run a little low" not in page_text(evidence_page())

@@ -121,7 +121,11 @@ def load_app_data(data_dir: str) -> dict:
     stage2 = pd.read_parquet(d / "stage2_rows.parquet") if (d / "stage2_rows.parquet").exists() else None
     stage2_default = None
     if stage2 is not None and "stage2_date" in stage2.columns and len(stage2):
-        stage2_default = _to_date(pd.to_datetime(stage2["stage2_date"]).min())
+        # D-137: the Stage 2 screen shows only test-period invoices, so the default
+        # assessment date is the earliest Stage 2 date among them.
+        test = stage2_test_rows(stage2, manifest)
+        dates = test["stage2_date"] if len(test) else stage2["stage2_date"]
+        stage2_default = _to_date(pd.to_datetime(dates).min())
     thresholds = _read_json(d / "thresholds.json")
     return {
         "stage1_rows": rows,
@@ -134,6 +138,39 @@ def load_app_data(data_dir: str) -> dict:
         "first_replay": _to_date(first),
         "cad_to_usd": float(thresholds.get("cad_to_usd", 0.75)),
     }
+
+
+# ---------------------------------------------------------------- Stage 2 (3.6; D-137, A-010)
+
+STAGE2_TEST_START = "2013-07-01"     # D-137: first test-period invoice date of the IBM set
+STAGE2_TEST_KEYS = ("stage2_test_start", "test_boundary", "test_start")   # manifest override
+CURRENCY_NOT_STATED = "currency not stated"
+
+
+def stage2_test_start(manifest: dict | None) -> dt.date:
+    """Test-period boundary: the manifest's value if it holds one, else D-137's date."""
+    for k in STAGE2_TEST_KEYS:
+        v = (manifest or {}).get(k)
+        if v:
+            return _to_date(v)
+    return _to_date(STAGE2_TEST_START)
+
+
+def stage2_test_rows(rows: pd.DataFrame, manifest: dict | None) -> pd.DataFrame:
+    """Only the test-period invoices (never trained on), D-137."""
+    start = pd.Timestamp(stage2_test_start(manifest))
+    return rows[pd.to_datetime(rows["invoice_date"]) >= start]
+
+
+def stage2_defaults(thresholds: dict, model: str) -> tuple[float, float]:
+    """(medium, high) default cut-offs of a Stage 2 model; no sliders (3.6)."""
+    t = thresholds[model]
+    return float(t["medium"]), float(t["high"])
+
+
+def amount_not_stated(x: float) -> str:
+    """IBM-set amounts: no currency is stated, so none is shown or converted (A-010)."""
+    return f"{money(x)} ({CURRENCY_NOT_STATED})"
 
 
 def stage1_defaults(thresholds: dict) -> tuple[float, float]:
