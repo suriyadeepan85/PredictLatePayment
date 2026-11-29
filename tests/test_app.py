@@ -1,4 +1,4 @@
-"""Screen tests for the Stage 1 app (specs/app.md section 7: A1, A3, A10 to A12, A18,
+"""Screen tests for the app (specs/app.md section 7: A1, A3, A10 to A12, A16, A18,
 and the Draft button part of A9). Run on the fixture folder in tests/app_fixtures/
 with a marked test double for src.model.predict; no raw data, models or browser.
 """
@@ -38,6 +38,8 @@ def env(monkeypatch, data_dir, tmp_path):
     monkeypatch.setenv("APP_DATA_DIR", str(data_dir))
     monkeypatch.setenv("MODEL_DIR", str(tmp_path / "models"))
     monkeypatch.setenv("OUTREACH_LOG_PATH", str(tmp_path / "logs" / "outreach_drafts.jsonl"))
+    # No Evaluator file unless a test writes one (keeps A16 independent of the repo state).
+    monkeypatch.setenv("EVALUATION_METRICS_PATH", str(tmp_path / "evaluation" / "metrics.json"))
     monkeypatch.setitem(sys.modules, "src.model.predict", fake_predict)
     fake_predict.CALLS.clear()
     return tmp_path
@@ -230,15 +232,16 @@ def test_a11_smoke_every_screen_and_go_button():
     at = go(at, "Start here")
     assert C.MASKED_LINE in texts(at)
     go_buttons = [b.key for b in at.button if str(b.key).startswith("go_")]
-    assert go_buttons == ["go_1", "go_2", "go_3"]        # steps 4 and 5 hidden until built
+    assert go_buttons == ["go_1", "go_2", "go_3", "go_5"]   # step 4 hidden until built
     for key in go_buttons:
         at = go(at, "Start here")
         at.button(key=key).click().run()
         assert not at.exception
-        assert at.session_state["page"] in ("Dashboard", "Invoice detail")
-    for page, word in [("Stage 2 re-check", "Coming next"), ("Model evidence", "Coming next")]:
-        at = go(at, page)
-        assert word in texts(at)
+        assert at.session_state["page"] in ("Dashboard", "Invoice detail", "Model evidence")
+    assert at.session_state["page"] == "Model evidence"
+    assert "Coming next" not in texts(at)
+    at = go(at, "Stage 2 re-check")
+    assert "Coming next" in texts(at)
 
 
 def test_a11_dashboard_and_detail_content():
@@ -352,6 +355,157 @@ def test_a9_no_draft_unless_high_chase_and_cap():
     at.run()
     assert at.button(key="draft_btn").disabled
     assert "Draft limit reached" in texts(at)
+
+
+# ---------------------------------------------------------------- A16 evidence from files
+
+from app.screens import model_evidence as ME  # noqa: E402
+
+M = FX.METRICS
+
+
+def page_text(at: AppTest) -> str:
+    """Every text element plus every cell of every table on the page."""
+    parts = [texts(at)] + [str(e.value) for e in at.text]
+    for d in at.dataframe:
+        v = d.value
+        v = v.data if hasattr(v, "data") else v
+        parts.append(v.to_csv(index=False))
+    return "\n".join(parts)
+
+
+def evidence_page() -> AppTest:
+    return go(login(new_app()), "Model evidence")
+
+
+def cells(df, measure, col):
+    return df.loc[df["Measure"] == measure, col].iloc[0]
+
+
+def test_a16_side_by_side_equals_file():
+    s1 = ME.side_by_side(M, "stage1")
+    card = ME.CARD_LABEL["stage1"]
+    # figures as stored in the fixture file, rounded for display only
+    assert cells(s1, "AUC", "Last fold") == "0.812" and cells(s1, "AUC", card) == "0.790"
+    assert cells(s1, "PR-AUC", "Last fold") == "0.543" and cells(s1, "PR-AUC", card) == "0.501"
+    assert cells(s1, "Top-20% capture", "Last fold") == "65.0%"
+    assert cells(s1, "Top-20% capture", card) == "61.2%"
+    assert cells(s1, "Precision at the high cut-off", "Last fold") == "52.0%"
+    assert cells(s1, "Recall at the high cut-off", "Last fold") == "65.0%"
+    assert cells(s1, "High cut-off", "Last fold") == "0.203"
+    assert cells(s1, "Predicted vs actual late rate", "Last fold") == "14.1% vs 16.0%"
+    assert cells(s1, "Invoices evaluated", "Last fold") == "500 (80 late)"
+    b = ME.side_by_side(M, "model_b")
+    assert cells(b, "AUC", "Last fold") == "0.790" and cells(b, "AUC", ME.CARD_LABEL["model_b"]) == "0.781"
+    assert cells(b, "Top-20% capture", "Last fold") == "34.4%"
+    a = ME.side_by_side(M, "model_a")
+    assert cells(a, "PR-AUC", "Last fold") == "0.660" and cells(a, "Invoices evaluated", "Last fold") == "121 (50 late)"
+    # a plain line beside every measure; capture and precision say what they measure
+    assert s1["What it means"].str.len().gt(0).all()
+    assert cells(s1, "Top-20% capture", "What it means") == "Share of all late invoices found by checking the riskiest 20%."
+    assert cells(s1, "Precision at the high cut-off", "What it means") == \
+        "Of the invoices labelled Likely late, the share actually late."
+
+
+def test_a16_worked_capture_uses_file_counts():
+    assert ME.worked_capture(M["stage1"]) == (
+        "Of the 80 invoices that turned out late on the last fold, 52 were in the riskiest 20% "
+        "(100 invoices): 52 ÷ 80 = 65.0%.")
+    # Stage 2: fractional 20% counts are never shown; the whole high-cut-off counts are
+    wb = ME.worked_capture(M["model_b"])
+    assert "20 were labelled Likely late (25 invoices at or above the high cut-off): 20 ÷ 50 = 40.0%" in wb
+    assert "17.2" not in wb and "24.2" not in wb
+    assert ME.precision_worked(M["model_a"]) == "18 of the 25 invoices labelled Likely late were late: 72.0%."
+
+
+def test_a16_not_reliable_exactly_when_interval_includes_zero():
+    t = ME.b_vs_a_table(M["b_vs_a"]).set_index("Measure")
+    assert t.loc["AUC", "Reading"] == ME.NOT_RELIABLE                   # stored flag true
+    assert t.loc["PR-AUC", "Reading"] == ME.INTERVAL_EXCLUDES_ZERO      # stored flag false
+    assert t.loc["Top-20% capture", "Reading"] == ME.NOT_RELIABLE       # no flag: -0.02 to 0.08
+    assert t.loc["AUC", "Model A (history only)"] == "0.770"
+    assert t.loc["AUC", "Model B (history plus notes)"] == "0.790"
+    assert t.loc["AUC", "Difference (B minus A)"] == "+0.020"
+    assert t.loc["AUC", "Difference (percentage points)"] == "+2.0 pp"
+    assert t.loc["AUC", "95% interval"] == "-0.012 to +0.051 (-1.2 pp to +5.1 pp)"
+    assert t.loc["Top-20% capture", "Model A (history only)"] == "31.2%"
+    for lo, hi, expected in [(-0.1, 0.1, True), (0.0, 0.1, True), (-0.1, 0.0, True),
+                             (0.01, 0.1, False), (-0.1, -0.01, False)]:
+        assert ME.interval_includes_zero({"ci_low": lo, "ci_high": hi}) is expected
+    assert ME.practical_line(M["b_vs_a"], 121) == (
+        "In practice: Model B finds 2 more late invoices than Model A in its riskiest 20% "
+        "on the same 121 invoices.")
+    assert "1 fewer late invoice " in ME.practical_line({"late_caught_diff": -1}, 269)
+
+
+def test_a16_small_sample_exactly_under_30():
+    f = ME.fairness_table(FX.FAIRNESS["stage1"])
+    row = f[f["Group"] == "U013"].iloc[0]
+    assert row["Invoices"] == "20" and row["Sample"] == ME.SMALL_SAMPLE
+    assert row["Status"] == "REVIEW"
+    assert row["Why"] == ("Both conditions hold: false alarms 2.50 times the overall rate (limit 1.25); "
+                          "flagged at 1.80 times its own late rate (limit 1.25).")
+    assert f[f["Group"] == "CA02"].iloc[0]["Sample"] == ""             # 40 invoices
+    assert set(f["Status"]) == {"OK", "REVIEW"}
+    fb = ME.fairness_table(FX.FAIRNESS["model_b"])
+    r407 = fb[fb["Group"] == "407"].iloc[0]
+    assert r407["Sample"] == ME.SMALL_SAMPLE                           # 29 invoices
+    assert r407["Flag rate ÷ own late rate"] == ME.NOT_DEFINED          # null in the file
+    edge = {"limits": {"false_alarm_ratio": 1.25, "flag_vs_own_late": 1.25},
+            "groups": {"g": {"x": {"invoices": 30, "check": "ok"}, "y": {"invoices": 29, "check": "ok"}}}}
+    e = ME.fairness_table(edge).set_index("Group")
+    assert e.loc["x", "Sample"] == "" and e.loc["y", "Sample"] == ME.SMALL_SAMPLE
+    cal = ME.calibration_table(M["stage1"]).set_index("Probability group")
+    assert cal.loc["0.0-0.1", "Note"] == "" and cal.loc["0.7-0.8", "Note"] == ME.SMALL_SAMPLE
+    assert cal.loc["0.7-0.8", "Average estimate"] == "74.1%" and cal.loc["0.7-0.8", "Actual late rate"] == "72.0%"
+    assert ME.calibration_line(M["stage1"]) == (
+        "Does a 70% estimate mean about 70% late? In the 0.7-0.8 group (25 invoices, small sample), "
+        "the average estimate is 74.1% and 72.0% turned out late.")
+
+
+def test_a16_page_shows_file_figures_and_labels():
+    at = evidence_page()
+    t = page_text(at)
+    assert not at.exception
+    for s in [ME.VALIDATION_LABEL, ME.TEST_WAITING, ME.OPEN_FORECAST, ME.DISCLOSURE,
+              ME.worked_capture(M["stage1"]), ME.worked_capture(M["model_b"]),
+              ME.worked_capture(M["model_a"]), ME.practical_line(M["b_vs_a"], 121),
+              ME.calibration_line(M["stage1"]), ME.choice_line(M),
+              "0.812", "0.790", "0.543", "0.501", "65.0%", "61.2%", "52.0%", "14.1% vs 16.0%",
+              "500 (80 late)", "121 (50 late)", "0.770", "-0.012 to +0.051", "1,000 resamples",
+              "5 (fixture fold, training period)", "4 (fixture fold B)", "fixture fold",
+              "fixture period stage1_logistic", "fixture limitation model_b_logistic",
+              "bundle_sha256: ffffffff", "Stage 1 logistic regression", "Stage 2 Model A (history only)",
+              "Stage 2 Model B (history plus notes)", "0.141"]:
+        assert s in t, s
+    # "not statistically reliable" appears exactly on the two lines whose interval includes zero
+    bva = next(d for d in at.dataframe if "Reading" in getattr(d.value, "data", d.value).columns)
+    readings = getattr(bva.value, "data", bva.value)["Reading"].tolist()
+    assert readings == [ME.NOT_RELIABLE, ME.INTERVAL_EXCLUDES_ZERO, ME.NOT_RELIABLE]
+    assert ME.choice_line(M) == ("Why the app uses logistic regression (D-119): averaged over the "
+                                 "validation folds it catches 61.2% of late invoices in the riskiest "
+                                 "20%, against 60.1% for XGBoost, and it gives one probability per invoice.")
+    assert "of chased invoices will be late" not in t
+    assert "Test-set status: waiting for the Evaluator" in t
+
+
+def test_a16_test_step_uses_evaluator_file_when_present(env):
+    path = env / "evaluation" / "metrics.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"stage1": {"auc": 0.7777}}), encoding="utf-8")
+    at = evidence_page()
+    t = page_text(at)
+    assert ME.TEST_WAITING not in t
+    assert "Test set (Evaluator, real outcomes)" in t
+    assert "0.7777" in str([j.value for j in at.json])
+
+
+def test_a16_page_without_metrics_file(tmp_path, monkeypatch):
+    d = FX.write_fixture_dir(tmp_path / "nometrics")
+    (d / "metrics.json").unlink()
+    monkeypatch.setenv("APP_DATA_DIR", str(d))
+    at = evidence_page()
+    assert "Validation figures are not loaded yet" in page_text(at)
 
 
 def test_screens_do_not_import_metrics():

@@ -39,7 +39,9 @@ def _fairness(model, groups):
 
 FAIRNESS = {
     "stage1": _fairness("stage1_logistic", {
-        "business_code": {"U001": _group(400), "CA02": _group(40), "U013": _group(20, "REVIEW"),
+        "business_code": {"U001": _group(400), "CA02": _group(40),
+                          "U013": {**_group(20, "REVIEW"), "false_alarm_ratio": 2.5,
+                                   "flag_vs_own_late": 1.8},
                           "ALL": _group(460)},
         "hist_group": {"enough": _group(300), "limited": _group(100), "none": _group(60),
                        "ALL": _group(460)},
@@ -49,9 +51,73 @@ FAIRNESS = {
         "hist_group": {"enough": _group(100), "ALL": _group(100)},
     }),
     "model_b": _fairness("model_b_logistic", {
-        "country_code": {"406": _group(50), "407": _group(50), "ALL": _group(100)},
+        "country_code": {"406": _group(50), "407": {**_group(29), "flag_vs_own_late": None},
+                         "ALL": _group(100)},
         "hist_group": {"enough": _group(100), "ALL": _group(100)},
     }),
+}
+
+
+def _stage(fold, invoices, late, auc, pr_auc, cutoff, high_flagged, high_late, precision, recall,
+           top_flagged, top_late, capture, mean_pred, actual, calibration, card):
+    return {"fold": fold, "invoices": invoices, "late": late, "auc": auc, "pr_auc": pr_auc,
+            "high_cutoff": cutoff, "precision_high": precision, "recall_high": recall,
+            "high_counts": {"flagged": high_flagged, "late_flagged": high_late},
+            "top20": {"flagged": top_flagged, "late_in_top20": top_late, "late_total": late,
+                      "capture": capture},
+            "mean_predicted": mean_pred, "actual_late_rate": actual, "calibration": calibration,
+            "card_validation": card}
+
+
+def _cal(group, invoices, mean_pred, actual):
+    return {"group": group, "invoices": invoices, "mean_predicted": mean_pred, "actual_rate": actual}
+
+
+def _integrity(model, population):
+    return {"evaluation_period": f"fixture period {model}", "data_cutoff": "fixture cut-off",
+            "outcome_definition": "paid more than 3 days after the due date",
+            "model_version": {"model": model, "bundle_sha256": "f" * 8, "data_sha256": "e" * 8},
+            "population": population, "method": "time-based rolling validation, last fold",
+            "test_set_status": "not yet evaluated",
+            "limitations": [f"fixture limitation {model}"]}
+
+
+# metrics.json in the 2.2 shape (plus T-016's extras). Distinct values so each figure on the
+# page can be traced to one place in the file. Stage 1 top-20% counts are whole; Stage 2 ones
+# are fractional (20% of 121), as on the real IBM fold.
+METRICS = {
+    "stage1": _stage("5 (fixture fold, training period)", 500, 80, 0.8123, 0.5432, 0.2034,
+                     100, 52, 0.52, 0.65, 100, 52, 0.65, 0.1412, 0.16,
+                     [_cal("0.0-0.1", 300, 0.0412, 0.0533), _cal("0.7-0.8", 25, 0.7412, 0.72)],
+                     {"auc": 0.7901, "pr_auc": 0.5012, "top20_capture": 0.6123}),
+    "stage1_xgboost": _stage("5 (fixture fold, training period)", 500, 80, 0.8211, 0.53, 0.25,
+                             100, 51, 0.51, 0.6375, 100, 51, 0.6375, 0.15, 0.16,
+                             [_cal("0.0-0.1", 300, 0.04, 0.05)],
+                             {"auc": 0.8044, "pr_auc": 0.4877, "top20_capture": 0.6011}),
+    "model_a": _stage("4 (fixture fold A)", 121, 50, 0.7701, 0.6602, 0.6111, 25, 18, 0.72, 0.36,
+                      24.2, 15.6, 0.312, 0.401, 0.4132,
+                      [_cal("0.3-0.4", 40, 0.3511, 0.375)],
+                      {"auc": 0.7555, "pr_auc": 0.6444, "top20_capture": 0.3333}),
+    "model_b": _stage("4 (fixture fold B)", 121, 50, 0.7902, 0.6952, 0.6789, 25, 20, 0.8, 0.4,
+                      24.2, 17.2, 0.344, 0.3987, 0.4132,
+                      [_cal("0.7-0.8", 12, 0.7533, 0.8333)],
+                      {"auc": 0.7811, "pr_auc": 0.6789, "top20_capture": 0.3567}),
+    "b_vs_a": {
+        "auc": {"a": 0.7701, "b": 0.7902, "diff": 0.0201, "diff_pp": 2.01, "ci_low": -0.012,
+                "ci_high": 0.051, "resamples": 1000, "includes_zero": True},
+        "pr_auc": {"a": 0.6602, "b": 0.6952, "diff": 0.035, "diff_pp": 3.5, "ci_low": 0.004,
+                   "ci_high": 0.066, "resamples": 1000, "includes_zero": False},
+        # no stored flag: the page falls back to the interval ends
+        "top20_capture": {"a": 0.312, "b": 0.344, "diff": 0.032, "diff_pp": 3.2,
+                          "ci_low": -0.02, "ci_high": 0.08, "resamples": 1000},
+        "late_caught_diff": 2, "late_caught": {"a": 15.6, "b": 17.2}, "seed": 42,
+    },
+    "integrity": {
+        "stage1": _integrity("stage1_logistic", "fixture invoice set, 500 invoices"),
+        "stage1_xgboost": _integrity("stage1_xgboost", "fixture invoice set, 500 invoices"),
+        "model_a": _integrity("model_a_logistic", "fixture IBM set, 121 invoices"),
+        "model_b": _integrity("model_b_logistic", "fixture IBM set, 121 invoices"),
+    },
 }
 
 THRESHOLDS = {
@@ -95,6 +161,6 @@ def write_fixture_dir(out: Path) -> Path:
     stage1_rows().to_parquet(out / "stage1_rows.parquet", index=False)
     stage2_rows().to_parquet(out / "stage2_rows.parquet", index=False)
     for name, obj in [("fairness.json", FAIRNESS), ("thresholds.json", THRESHOLDS),
-                      ("manifest.json", MANIFEST)]:
+                      ("manifest.json", MANIFEST), ("metrics.json", METRICS)]:
         (out / name).write_text(json.dumps(obj, indent=2), encoding="utf-8")
     return out

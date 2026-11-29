@@ -6,7 +6,7 @@ import streamlit as st
 from app.screens import common as C
 
 # Screens that are built; a step whose screen is not built is hidden (3.1).
-BUILT = {"Dashboard", "Invoice detail"}
+BUILT = {"Dashboard", "Invoice detail", "Model evidence"}
 
 STEPS = [
     ("Set the demo date", "Use the demo clock in the sidebar. The dashboard shows invoices "
