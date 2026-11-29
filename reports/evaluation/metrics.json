@@ -1,0 +1,1309 @@
+{
+  "split": "test",
+  "stage1": {
+    "fold": "test (invoice set, posted 2019-10-01 onward)",
+    "split": "test",
+    "invoices": 12526,
+    "late": 1690,
+    "auc": 0.8451,
+    "pr_auc": 0.6137,
+    "high_cutoff": 0.140658,
+    "precision_high": 0.4628,
+    "recall_high": 0.6036,
+    "high_counts": {
+      "flagged": 2204,
+      "late_flagged": 1020
+    },
+    "top20": {
+      "flagged": 2505.2,
+      "late_in_top20": 1078,
+      "late_total": 1690,
+      "capture": 0.6379
+    },
+    "mean_predicted": 0.127,
+    "actual_late_rate": 0.1349,
+    "calibration": [
+      {
+        "group": "0.0-0.1",
+        "invoices": 9396,
+        "mean_predicted": 0.0433,
+        "actual_rate": 0.052
+      },
+      {
+        "group": "0.1-0.2",
+        "invoices": 1427,
+        "mean_predicted": 0.1345,
+        "actual_rate": 0.1955
+      },
+      {
+        "group": "0.2-0.3",
+        "invoices": 391,
+        "mean_predicted": 0.2474,
+        "actual_rate": 0.1944
+      },
+      {
+        "group": "0.3-0.4",
+        "invoices": 128,
+        "mean_predicted": 0.3467,
+        "actual_rate": 0.2969
+      },
+      {
+        "group": "0.4-0.5",
+        "invoices": 114,
+        "mean_predicted": 0.45,
+        "actual_rate": 0.3772
+      },
+      {
+        "group": "0.5-0.6",
+        "invoices": 199,
+        "mean_predicted": 0.5616,
+        "actual_rate": 0.4975
+      },
+      {
+        "group": "0.6-0.7",
+        "invoices": 271,
+        "mean_predicted": 0.6508,
+        "actual_rate": 0.583
+      },
+      {
+        "group": "0.7-0.8",
+        "invoices": 230,
+        "mean_predicted": 0.7445,
+        "actual_rate": 0.6957
+      },
+      {
+        "group": "0.8-0.9",
+        "invoices": 173,
+        "mean_predicted": 0.8454,
+        "actual_rate": 0.9075
+      },
+      {
+        "group": "0.9-1.0",
+        "invoices": 197,
+        "mean_predicted": 0.9829,
+        "actual_rate": 0.9695
+      }
+    ],
+    "model_version": {
+      "model": "stage1_logistic",
+      "bundle_sha256": "208dedbeebc650fb714d314877c72f31354c22d86e4137bf4c4cf8ec59f0d4ba",
+      "data_sha256": "3409441a8ecc48438a0fd42421ce3230d95305f7afcefb732bf232a948b6cf88"
+    },
+    "card_validation": {
+      "auc": 0.8162,
+      "pr_auc": 0.6134,
+      "top20_capture": 0.6337
+    }
+  },
+  "stage1_xgboost": {
+    "fold": "test (invoice set, posted 2019-10-01 onward)",
+    "split": "test",
+    "invoices": 12526,
+    "late": 1690,
+    "auc": 0.8503,
+    "pr_auc": 0.6136,
+    "high_cutoff": 0.158801,
+    "precision_high": 0.4794,
+    "recall_high": 0.5976,
+    "high_counts": {
+      "flagged": 2107,
+      "late_flagged": 1010
+    },
+    "top20": {
+      "flagged": 2505.2,
+      "late_in_top20": 1097,
+      "late_total": 1690,
+      "capture": 0.6491
+    },
+    "mean_predicted": 0.1154,
+    "actual_late_rate": 0.1349,
+    "calibration": [
+      {
+        "group": "0.0-0.1",
+        "invoices": 9231,
+        "mean_predicted": 0.0329,
+        "actual_rate": 0.0499
+      },
+      {
+        "group": "0.1-0.2",
+        "invoices": 1611,
+        "mean_predicted": 0.1401,
+        "actual_rate": 0.198
+      },
+      {
+        "group": "0.2-0.3",
+        "invoices": 553,
+        "mean_predicted": 0.2436,
+        "actual_rate": 0.2821
+      },
+      {
+        "group": "0.3-0.4",
+        "invoices": 237,
+        "mean_predicted": 0.3381,
+        "actual_rate": 0.4219
+      },
+      {
+        "group": "0.4-0.5",
+        "invoices": 129,
+        "mean_predicted": 0.4502,
+        "actual_rate": 0.3876
+      },
+      {
+        "group": "0.5-0.6",
+        "invoices": 98,
+        "mean_predicted": 0.5513,
+        "actual_rate": 0.551
+      },
+      {
+        "group": "0.6-0.7",
+        "invoices": 77,
+        "mean_predicted": 0.651,
+        "actual_rate": 0.5584
+      },
+      {
+        "group": "0.7-0.8",
+        "invoices": 60,
+        "mean_predicted": 0.7497,
+        "actual_rate": 0.6833
+      },
+      {
+        "group": "0.8-0.9",
+        "invoices": 157,
+        "mean_predicted": 0.8588,
+        "actual_rate": 0.7006
+      },
+      {
+        "group": "0.9-1.0",
+        "invoices": 373,
+        "mean_predicted": 0.964,
+        "actual_rate": 0.9544
+      }
+    ],
+    "model_version": {
+      "model": "stage1_xgboost",
+      "bundle_sha256": "a11e41109459d2bf8c36aa1a81ac3f7dea84c7c0ee0bbb6f6729f5f4147d170a",
+      "data_sha256": "3409441a8ecc48438a0fd42421ce3230d95305f7afcefb732bf232a948b6cf88"
+    },
+    "card_validation": {
+      "auc": 0.83,
+      "pr_auc": 0.5936,
+      "top20_capture": 0.6277
+    }
+  },
+  "stage1_baseline": {
+    "fold": "test (invoice set, posted 2019-10-01 onward)",
+    "split": "test",
+    "invoices": 12526,
+    "late": 1690,
+    "auc": 0.6845,
+    "pr_auc": 0.3075,
+    "high_cutoff": null,
+    "precision_high": null,
+    "recall_high": null,
+    "high_counts": {
+      "flagged": null,
+      "late_flagged": null
+    },
+    "top20": {
+      "flagged": 2505.2,
+      "late_in_top20": 821.33,
+      "late_total": 1690,
+      "capture": 0.486
+    },
+    "mean_predicted": 0.1038,
+    "actual_late_rate": 0.1349,
+    "calibration": [
+      {
+        "group": "0.0-0.1",
+        "invoices": 11109,
+        "mean_predicted": 0.0,
+        "actual_rate": 0.0867
+      },
+      {
+        "group": "0.1-0.2",
+        "invoices": 137,
+        "mean_predicted": 0.1461,
+        "actual_rate": 0.2847
+      },
+      {
+        "group": "0.9-1.0",
+        "invoices": 1280,
+        "mean_predicted": 1.0,
+        "actual_rate": 0.5375
+      }
+    ],
+    "model_version": {
+      "model": "late last time (rule)",
+      "bundle_sha256": null,
+      "data_sha256": "3409441a8ecc48438a0fd42421ce3230d95305f7afcefb732bf232a948b6cf88"
+    },
+    "card_validation": null
+  },
+  "model_a": {
+    "fold": "test (IBM set, invoice date 2013-07-01 onward, unpaid on the Stage 2 date; note generation seed 42, 70% noted)",
+    "split": "test",
+    "invoices": 320,
+    "late": 115,
+    "auc": 0.7499,
+    "pr_auc": 0.6435,
+    "high_cutoff": 0.671253,
+    "precision_high": 0.7234,
+    "recall_high": 0.2957,
+    "high_counts": {
+      "flagged": 47,
+      "late_flagged": 34
+    },
+    "top20": {
+      "flagged": 64,
+      "late_in_top20": 40,
+      "late_total": 115,
+      "capture": 0.3478
+    },
+    "mean_predicted": 0.3822,
+    "actual_late_rate": 0.3594,
+    "calibration": [
+      {
+        "group": "0.0-0.1",
+        "invoices": 26,
+        "mean_predicted": 0.0637,
+        "actual_rate": 0.0769
+      },
+      {
+        "group": "0.1-0.2",
+        "invoices": 54,
+        "mean_predicted": 0.1483,
+        "actual_rate": 0.1481
+      },
+      {
+        "group": "0.2-0.3",
+        "invoices": 59,
+        "mean_predicted": 0.2437,
+        "actual_rate": 0.2373
+      },
+      {
+        "group": "0.3-0.4",
+        "invoices": 48,
+        "mean_predicted": 0.3548,
+        "actual_rate": 0.2708
+      },
+      {
+        "group": "0.4-0.5",
+        "invoices": 29,
+        "mean_predicted": 0.4488,
+        "actual_rate": 0.5517
+      },
+      {
+        "group": "0.5-0.6",
+        "invoices": 38,
+        "mean_predicted": 0.5453,
+        "actual_rate": 0.5526
+      },
+      {
+        "group": "0.6-0.7",
+        "invoices": 27,
+        "mean_predicted": 0.6435,
+        "actual_rate": 0.2963
+      },
+      {
+        "group": "0.7-0.8",
+        "invoices": 32,
+        "mean_predicted": 0.7545,
+        "actual_rate": 0.8125
+      },
+      {
+        "group": "0.8-0.9",
+        "invoices": 6,
+        "mean_predicted": 0.8401,
+        "actual_rate": 1.0
+      },
+      {
+        "group": "0.9-1.0",
+        "invoices": 1,
+        "mean_predicted": 0.9155,
+        "actual_rate": 1.0
+      }
+    ],
+    "model_version": {
+      "model": "model_a_logistic",
+      "bundle_sha256": "9e2bb14ee9e370b93f1805c39a600af52c9f6da1e04520b09a6ab5d9fb031119",
+      "data_sha256": "f5d488eaa4c1cc843b478b6f1068c553c5394aab4b64d587e4b9ad811d845c19"
+    },
+    "card_validation": {
+      "auc": 0.7896,
+      "pr_auc": 0.7233,
+      "top20_capture": 0.391
+    }
+  },
+  "model_b": {
+    "fold": "test (IBM set, invoice date 2013-07-01 onward, unpaid on the Stage 2 date; note generation seed 42, 70% noted)",
+    "split": "test",
+    "invoices": 320,
+    "late": 115,
+    "auc": 0.7867,
+    "pr_auc": 0.663,
+    "high_cutoff": 0.740351,
+    "precision_high": 0.7778,
+    "recall_high": 0.1826,
+    "high_counts": {
+      "flagged": 27,
+      "late_flagged": 21
+    },
+    "top20": {
+      "flagged": 64,
+      "late_in_top20": 43,
+      "late_total": 115,
+      "capture": 0.3739
+    },
+    "mean_predicted": 0.3736,
+    "actual_late_rate": 0.3594,
+    "calibration": [
+      {
+        "group": "0.0-0.1",
+        "invoices": 39,
+        "mean_predicted": 0.0709,
+        "actual_rate": 0.0256
+      },
+      {
+        "group": "0.1-0.2",
+        "invoices": 64,
+        "mean_predicted": 0.1455,
+        "actual_rate": 0.1406
+      },
+      {
+        "group": "0.2-0.3",
+        "invoices": 38,
+        "mean_predicted": 0.2489,
+        "actual_rate": 0.2368
+      },
+      {
+        "group": "0.3-0.4",
+        "invoices": 48,
+        "mean_predicted": 0.3462,
+        "actual_rate": 0.3125
+      },
+      {
+        "group": "0.4-0.5",
+        "invoices": 35,
+        "mean_predicted": 0.443,
+        "actual_rate": 0.6
+      },
+      {
+        "group": "0.5-0.6",
+        "invoices": 33,
+        "mean_predicted": 0.5599,
+        "actual_rate": 0.5152
+      },
+      {
+        "group": "0.6-0.7",
+        "invoices": 25,
+        "mean_predicted": 0.6498,
+        "actual_rate": 0.6
+      },
+      {
+        "group": "0.7-0.8",
+        "invoices": 18,
+        "mean_predicted": 0.7381,
+        "actual_rate": 0.6111
+      },
+      {
+        "group": "0.8-0.9",
+        "invoices": 11,
+        "mean_predicted": 0.8537,
+        "actual_rate": 0.9091
+      },
+      {
+        "group": "0.9-1.0",
+        "invoices": 9,
+        "mean_predicted": 0.9422,
+        "actual_rate": 0.7778
+      }
+    ],
+    "model_version": {
+      "model": "model_b_logistic",
+      "bundle_sha256": "a32a237ae1b353cf1dcb5dc2517b7b735de487662747f04bf70c808bde505730",
+      "data_sha256": "f5d488eaa4c1cc843b478b6f1068c553c5394aab4b64d587e4b9ad811d845c19",
+      "notes_sha256": "611be44851c8b925e739ec9f52eac006862fcd1cccc541736a2c0d602fa69223"
+    },
+    "card_validation": {
+      "auc": 0.8161,
+      "pr_auc": 0.7571,
+      "top20_capture": 0.3927
+    }
+  },
+  "ceiling": {
+    "fold": "test (IBM set, invoice date 2013-07-01 onward, unpaid on the Stage 2 date; note generation seed 42, 70% noted)",
+    "split": "test",
+    "invoices": 320,
+    "late": 115,
+    "auc": 0.8242,
+    "pr_auc": 0.7251,
+    "high_cutoff": null,
+    "precision_high": null,
+    "recall_high": null,
+    "high_counts": {
+      "flagged": null,
+      "late_flagged": null
+    },
+    "top20": {
+      "flagged": 64,
+      "late_in_top20": 50,
+      "late_total": 115,
+      "capture": 0.4348
+    },
+    "mean_predicted": 0.3751,
+    "actual_late_rate": 0.3594,
+    "calibration": [
+      {
+        "group": "0.0-0.1",
+        "invoices": 60,
+        "mean_predicted": 0.0645,
+        "actual_rate": 0.0333
+      },
+      {
+        "group": "0.1-0.2",
+        "invoices": 49,
+        "mean_predicted": 0.1349,
+        "actual_rate": 0.102
+      },
+      {
+        "group": "0.2-0.3",
+        "invoices": 40,
+        "mean_predicted": 0.2465,
+        "actual_rate": 0.325
+      },
+      {
+        "group": "0.3-0.4",
+        "invoices": 37,
+        "mean_predicted": 0.3438,
+        "actual_rate": 0.3514
+      },
+      {
+        "group": "0.4-0.5",
+        "invoices": 37,
+        "mean_predicted": 0.4502,
+        "actual_rate": 0.4054
+      },
+      {
+        "group": "0.5-0.6",
+        "invoices": 20,
+        "mean_predicted": 0.5493,
+        "actual_rate": 0.6
+      },
+      {
+        "group": "0.6-0.7",
+        "invoices": 37,
+        "mean_predicted": 0.6517,
+        "actual_rate": 0.6216
+      },
+      {
+        "group": "0.7-0.8",
+        "invoices": 7,
+        "mean_predicted": 0.7776,
+        "actual_rate": 0.7143
+      },
+      {
+        "group": "0.8-0.9",
+        "invoices": 16,
+        "mean_predicted": 0.852,
+        "actual_rate": 0.6875
+      },
+      {
+        "group": "0.9-1.0",
+        "invoices": 17,
+        "mean_predicted": 0.9485,
+        "actual_rate": 0.9412
+      }
+    ],
+    "model_version": {
+      "model": "ceiling_logistic",
+      "bundle_sha256": "0d90c79e1fe2a88355211587a2b9eee38c7bccd90b14c3d267dde926f79020df",
+      "data_sha256": "f5d488eaa4c1cc843b478b6f1068c553c5394aab4b64d587e4b9ad811d845c19"
+    },
+    "card_validation": null
+  },
+  "ibm_baseline": {
+    "fold": "test (IBM set, invoice date 2013-07-01 onward, unpaid on the Stage 2 date; note generation seed 42, 70% noted)",
+    "split": "test",
+    "invoices": 320,
+    "late": 115,
+    "auc": 0.634,
+    "pr_auc": 0.4514,
+    "high_cutoff": null,
+    "precision_high": null,
+    "recall_high": null,
+    "high_counts": {
+      "flagged": null,
+      "late_flagged": null
+    },
+    "top20": {
+      "flagged": 64,
+      "late_in_top20": 34.29,
+      "late_total": 115,
+      "capture": 0.2981
+    },
+    "mean_predicted": 0.35,
+    "actual_late_rate": 0.3594,
+    "calibration": [
+      {
+        "group": "0.0-0.1",
+        "invoices": 208,
+        "mean_predicted": 0.0,
+        "actual_rate": 0.2644
+      },
+      {
+        "group": "0.9-1.0",
+        "invoices": 112,
+        "mean_predicted": 1.0,
+        "actual_rate": 0.5357
+      }
+    ],
+    "model_version": {
+      "model": "late last time (rule)",
+      "bundle_sha256": null,
+      "data_sha256": "f5d488eaa4c1cc843b478b6f1068c553c5394aab4b64d587e4b9ad811d845c19"
+    },
+    "card_validation": null
+  },
+  "b_vs_a": {
+    "auc": {
+      "a": 0.749862,
+      "b": 0.786723,
+      "diff": 0.036861,
+      "diff_pp": 3.686108,
+      "ci_low": 0.003724,
+      "ci_high": 0.073405,
+      "resamples": 1000,
+      "includes_zero": false
+    },
+    "pr_auc": {
+      "a": 0.643501,
+      "b": 0.663025,
+      "diff": 0.019524,
+      "diff_pp": 1.952444,
+      "ci_low": -0.039382,
+      "ci_high": 0.072083,
+      "resamples": 1000,
+      "includes_zero": true
+    },
+    "top20_capture": {
+      "a": 0.347826,
+      "b": 0.373913,
+      "diff": 0.026087,
+      "diff_pp": 2.608696,
+      "ci_low": -0.028585,
+      "ci_high": 0.087304,
+      "resamples": 1000,
+      "includes_zero": true
+    },
+    "late_caught_diff": 3,
+    "late_caught": {
+      "a": 40,
+      "b": 43
+    },
+    "seed": 42
+  },
+  "stage1_vs_baseline": {
+    "auc": {
+      "a": 0.684461,
+      "b": 0.84514,
+      "diff": 0.160679,
+      "diff_pp": 16.067855,
+      "ci_low": 0.149512,
+      "ci_high": 0.172338,
+      "resamples": 1000,
+      "includes_zero": false
+    },
+    "pr_auc": {
+      "a": 0.307536,
+      "b": 0.613709,
+      "diff": 0.306173,
+      "diff_pp": 30.617254,
+      "ci_low": 0.288579,
+      "ci_high": 0.323524,
+      "resamples": 1000,
+      "includes_zero": false
+    },
+    "top20_capture": {
+      "a": 0.485995,
+      "b": 0.63787,
+      "diff": 0.151874,
+      "diff_pp": 15.187443,
+      "ci_low": 0.132834,
+      "ci_high": 0.17438,
+      "resamples": 1000,
+      "includes_zero": false
+    },
+    "late_caught_diff": 256.67,
+    "late_caught": {
+      "a": 821.33,
+      "b": 1078
+    },
+    "seed": 42
+  },
+  "ceiling_recovery": {
+    "auc": 0.4953,
+    "pr_auc": 0.239,
+    "top20_capture": 0.3
+  },
+  "fairness": {
+    "stage1": {
+      "rule": "D-102",
+      "model": "stage1_logistic",
+      "fold": "test",
+      "flag_share": null,
+      "limits": {
+        "false_alarm_ratio": 1.25,
+        "flag_vs_own_late": 1.25
+      },
+      "groups": {
+        "business_code": {
+          "CA02": {
+            "invoices": 977,
+            "late_rate": 0.4954,
+            "flag_rate": 0.9672,
+            "false_alarm_rate": 0.9493,
+            "miss_rate": 0.0145,
+            "false_alarm_ratio": 8.6879,
+            "flag_vs_own_late": 1.9525,
+            "check": "REVIEW"
+          },
+          "U001": {
+            "invoices": 11386,
+            "late_rate": 0.101,
+            "flag_rate": 0.0992,
+            "false_alarm_rate": 0.0624,
+            "miss_rate": 0.573,
+            "false_alarm_ratio": 0.5713,
+            "flag_vs_own_late": 0.9826,
+            "check": "ok"
+          },
+          "U002": {
+            "invoices": 33,
+            "late_rate": 0.5152,
+            "flag_rate": 0.8485,
+            "false_alarm_rate": 0.6875,
+            "miss_rate": 0.0,
+            "false_alarm_ratio": 6.292,
+            "flag_vs_own_late": 1.6471,
+            "check": "REVIEW"
+          },
+          "U013": {
+            "invoices": 130,
+            "late_rate": 0.3,
+            "flag_rate": 0.7769,
+            "false_alarm_rate": 0.7253,
+            "miss_rate": 0.1026,
+            "false_alarm_ratio": 6.6377,
+            "flag_vs_own_late": 2.5897,
+            "check": "REVIEW"
+          },
+          "ALL": {
+            "invoices": 12526,
+            "late_rate": 0.1349,
+            "flag_rate": 0.176,
+            "false_alarm_rate": 0.1093,
+            "miss_rate": 0.3964,
+            "false_alarm_ratio": 1.0,
+            "flag_vs_own_late": 1.3041,
+            "check": "ok"
+          }
+        },
+        "hist_group": {
+          "enough": {
+            "invoices": 11992,
+            "late_rate": 0.1285,
+            "flag_rate": 0.1544,
+            "false_alarm_rate": 0.091,
+            "miss_rate": 0.4153,
+            "false_alarm_ratio": 0.8328,
+            "flag_vs_own_late": 1.2018,
+            "check": "ok"
+          },
+          "limited": {
+            "invoices": 397,
+            "late_rate": 0.2771,
+            "flag_rate": 0.5516,
+            "false_alarm_rate": 0.4808,
+            "miss_rate": 0.2636,
+            "false_alarm_ratio": 4.4006,
+            "flag_vs_own_late": 1.9909,
+            "check": "REVIEW"
+          },
+          "none": {
+            "invoices": 137,
+            "late_rate": 0.2847,
+            "flag_rate": 0.9708,
+            "false_alarm_rate": 0.9694,
+            "miss_rate": 0.0256,
+            "false_alarm_ratio": 8.8719,
+            "flag_vs_own_late": 3.4103,
+            "check": "REVIEW"
+          },
+          "ALL": {
+            "invoices": 12526,
+            "late_rate": 0.1349,
+            "flag_rate": 0.176,
+            "false_alarm_rate": 0.1093,
+            "miss_rate": 0.3964,
+            "false_alarm_ratio": 1.0,
+            "flag_vs_own_late": 1.3041,
+            "check": "ok"
+          }
+        }
+      },
+      "flag_rule": "score >= saved validation high cut-off 0.140658",
+      "review": [
+        "business_code CA02",
+        "business_code U002",
+        "business_code U013",
+        "hist_group limited",
+        "hist_group none"
+      ]
+    },
+    "model_a": {
+      "rule": "D-102",
+      "model": "model_a_logistic",
+      "fold": "test",
+      "flag_share": null,
+      "limits": {
+        "false_alarm_ratio": 1.25,
+        "flag_vs_own_late": 1.25
+      },
+      "groups": {
+        "country_code": {
+          "391": {
+            "invoices": 64,
+            "late_rate": 0.2656,
+            "flag_rate": 0.0,
+            "false_alarm_rate": 0.0,
+            "miss_rate": 1.0,
+            "false_alarm_ratio": 0.0,
+            "flag_vs_own_late": 0.0,
+            "check": "ok"
+          },
+          "406": {
+            "invoices": 77,
+            "late_rate": 0.3377,
+            "flag_rate": 0.2078,
+            "false_alarm_rate": 0.1373,
+            "miss_rate": 0.6538,
+            "false_alarm_ratio": 2.1644,
+            "flag_vs_own_late": 0.6154,
+            "check": "ok"
+          },
+          "770": {
+            "invoices": 79,
+            "late_rate": 0.2911,
+            "flag_rate": 0.0253,
+            "false_alarm_rate": 0.0179,
+            "miss_rate": 0.9565,
+            "false_alarm_ratio": 0.2816,
+            "flag_vs_own_late": 0.087,
+            "check": "ok"
+          },
+          "818": {
+            "invoices": 51,
+            "late_rate": 0.4706,
+            "flag_rate": 0.3333,
+            "false_alarm_rate": 0.0741,
+            "miss_rate": 0.375,
+            "false_alarm_ratio": 1.1681,
+            "flag_vs_own_late": 0.7083,
+            "check": "ok"
+          },
+          "897": {
+            "invoices": 49,
+            "late_rate": 0.5102,
+            "flag_rate": 0.2449,
+            "false_alarm_rate": 0.125,
+            "miss_rate": 0.64,
+            "false_alarm_ratio": 1.9712,
+            "flag_vs_own_late": 0.48,
+            "check": "ok"
+          },
+          "ALL": {
+            "invoices": 320,
+            "late_rate": 0.3594,
+            "flag_rate": 0.1469,
+            "false_alarm_rate": 0.0634,
+            "miss_rate": 0.7043,
+            "false_alarm_ratio": 1.0,
+            "flag_vs_own_late": 0.4087,
+            "check": "ok"
+          }
+        },
+        "hist_group": {
+          "enough": {
+            "invoices": 320,
+            "late_rate": 0.3594,
+            "flag_rate": 0.1469,
+            "false_alarm_rate": 0.0634,
+            "miss_rate": 0.7043,
+            "false_alarm_ratio": 1.0,
+            "flag_vs_own_late": 0.4087,
+            "check": "ok"
+          },
+          "ALL": {
+            "invoices": 320,
+            "late_rate": 0.3594,
+            "flag_rate": 0.1469,
+            "false_alarm_rate": 0.0634,
+            "miss_rate": 0.7043,
+            "false_alarm_ratio": 1.0,
+            "flag_vs_own_late": 0.4087,
+            "check": "ok"
+          }
+        }
+      },
+      "flag_rule": "score >= saved validation high cut-off 0.671253",
+      "review": []
+    },
+    "model_b": {
+      "rule": "D-102",
+      "model": "model_b_logistic",
+      "fold": "test",
+      "flag_share": null,
+      "limits": {
+        "false_alarm_ratio": 1.25,
+        "flag_vs_own_late": 1.25
+      },
+      "groups": {
+        "country_code": {
+          "391": {
+            "invoices": 64,
+            "late_rate": 0.2656,
+            "flag_rate": 0.0156,
+            "false_alarm_rate": 0.0,
+            "miss_rate": 0.9412,
+            "false_alarm_ratio": 0.0,
+            "flag_vs_own_late": 0.0588,
+            "check": "ok"
+          },
+          "406": {
+            "invoices": 77,
+            "late_rate": 0.3377,
+            "flag_rate": 0.1299,
+            "false_alarm_rate": 0.0784,
+            "miss_rate": 0.7692,
+            "false_alarm_ratio": 2.6797,
+            "flag_vs_own_late": 0.3846,
+            "check": "ok"
+          },
+          "770": {
+            "invoices": 79,
+            "late_rate": 0.2911,
+            "flag_rate": 0.0127,
+            "false_alarm_rate": 0.0,
+            "miss_rate": 0.9565,
+            "false_alarm_ratio": 0.0,
+            "flag_vs_own_late": 0.0435,
+            "check": "ok"
+          },
+          "818": {
+            "invoices": 51,
+            "late_rate": 0.4706,
+            "flag_rate": 0.1765,
+            "false_alarm_rate": 0.037,
+            "miss_rate": 0.6667,
+            "false_alarm_ratio": 1.2654,
+            "flag_vs_own_late": 0.375,
+            "check": "ok"
+          },
+          "897": {
+            "invoices": 49,
+            "late_rate": 0.5102,
+            "flag_rate": 0.1224,
+            "false_alarm_rate": 0.0417,
+            "miss_rate": 0.8,
+            "false_alarm_ratio": 1.4236,
+            "flag_vs_own_late": 0.24,
+            "check": "ok"
+          },
+          "ALL": {
+            "invoices": 320,
+            "late_rate": 0.3594,
+            "flag_rate": 0.0844,
+            "false_alarm_rate": 0.0293,
+            "miss_rate": 0.8174,
+            "false_alarm_ratio": 1.0,
+            "flag_vs_own_late": 0.2348,
+            "check": "ok"
+          }
+        },
+        "hist_group": {
+          "enough": {
+            "invoices": 320,
+            "late_rate": 0.3594,
+            "flag_rate": 0.0844,
+            "false_alarm_rate": 0.0293,
+            "miss_rate": 0.8174,
+            "false_alarm_ratio": 1.0,
+            "flag_vs_own_late": 0.2348,
+            "check": "ok"
+          },
+          "ALL": {
+            "invoices": 320,
+            "late_rate": 0.3594,
+            "flag_rate": 0.0844,
+            "false_alarm_rate": 0.0293,
+            "miss_rate": 0.8174,
+            "false_alarm_ratio": 1.0,
+            "flag_vs_own_late": 0.2348,
+            "check": "ok"
+          }
+        }
+      },
+      "flag_rule": "score >= saved validation high cut-off 0.740351",
+      "review": []
+    }
+  },
+  "fairness_top20_view": {
+    "stage1": {
+      "rule": "D-102",
+      "model": "stage1_logistic",
+      "fold": "test",
+      "flag_share": 0.2,
+      "limits": {
+        "false_alarm_ratio": 1.25,
+        "flag_vs_own_late": 1.25
+      },
+      "groups": {
+        "business_code": {
+          "CA02": {
+            "invoices": 977,
+            "late_rate": 0.4954,
+            "flag_rate": 0.9734,
+            "false_alarm_rate": 0.9554,
+            "miss_rate": 0.0083,
+            "false_alarm_ratio": 7.2547,
+            "flag_vs_own_late": 1.9649,
+            "check": "REVIEW"
+          },
+          "U001": {
+            "invoices": 11386,
+            "late_rate": 0.101,
+            "flag_rate": 0.1241,
+            "false_alarm_rate": 0.085,
+            "miss_rate": 0.5278,
+            "false_alarm_ratio": 0.6454,
+            "flag_vs_own_late": 1.2287,
+            "check": "ok"
+          },
+          "U002": {
+            "invoices": 33,
+            "late_rate": 0.5152,
+            "flag_rate": 0.9394,
+            "false_alarm_rate": 0.875,
+            "miss_rate": 0.0,
+            "false_alarm_ratio": 6.6444,
+            "flag_vs_own_late": 1.8235,
+            "check": "REVIEW"
+          },
+          "U013": {
+            "invoices": 130,
+            "late_rate": 0.3,
+            "flag_rate": 0.8462,
+            "false_alarm_rate": 0.7912,
+            "miss_rate": 0.0256,
+            "false_alarm_ratio": 6.0081,
+            "flag_vs_own_late": 2.8205,
+            "check": "REVIEW"
+          },
+          "ALL": {
+            "invoices": 12526,
+            "late_rate": 0.1349,
+            "flag_rate": 0.2,
+            "false_alarm_rate": 0.1317,
+            "miss_rate": 0.3621,
+            "false_alarm_ratio": 1.0,
+            "flag_vs_own_late": 1.4822,
+            "check": "ok"
+          }
+        },
+        "hist_group": {
+          "enough": {
+            "invoices": 11992,
+            "late_rate": 0.1285,
+            "flag_rate": 0.1784,
+            "false_alarm_rate": 0.1132,
+            "miss_rate": 0.3796,
+            "false_alarm_ratio": 0.8596,
+            "flag_vs_own_late": 1.3881,
+            "check": "ok"
+          },
+          "limited": {
+            "invoices": 397,
+            "late_rate": 0.2771,
+            "flag_rate": 0.5793,
+            "false_alarm_rate": 0.5122,
+            "miss_rate": 0.2455,
+            "false_alarm_ratio": 3.8894,
+            "flag_vs_own_late": 2.0909,
+            "check": "REVIEW"
+          },
+          "none": {
+            "invoices": 137,
+            "late_rate": 0.2847,
+            "flag_rate": 0.9927,
+            "false_alarm_rate": 0.9898,
+            "miss_rate": 0.0,
+            "false_alarm_ratio": 7.5161,
+            "flag_vs_own_late": 3.4872,
+            "check": "REVIEW"
+          },
+          "ALL": {
+            "invoices": 12526,
+            "late_rate": 0.1349,
+            "flag_rate": 0.2,
+            "false_alarm_rate": 0.1317,
+            "miss_rate": 0.3621,
+            "false_alarm_ratio": 1.0,
+            "flag_vs_own_late": 1.4822,
+            "check": "ok"
+          }
+        }
+      },
+      "flag_rule": "top 20% of test scores",
+      "review": [
+        "business_code CA02",
+        "business_code U002",
+        "business_code U013",
+        "hist_group limited",
+        "hist_group none"
+      ]
+    },
+    "model_a": {
+      "rule": "D-102",
+      "model": "model_a_logistic",
+      "fold": "test",
+      "flag_share": 0.2,
+      "limits": {
+        "false_alarm_ratio": 1.25,
+        "flag_vs_own_late": 1.25
+      },
+      "groups": {
+        "country_code": {
+          "391": {
+            "invoices": 64,
+            "late_rate": 0.2656,
+            "flag_rate": 0.0,
+            "false_alarm_rate": 0.0,
+            "miss_rate": 1.0,
+            "false_alarm_ratio": 0.0,
+            "flag_vs_own_late": 0.0,
+            "check": "ok"
+          },
+          "406": {
+            "invoices": 77,
+            "late_rate": 0.3377,
+            "flag_rate": 0.3247,
+            "false_alarm_rate": 0.2745,
+            "miss_rate": 0.5769,
+            "false_alarm_ratio": 2.3448,
+            "flag_vs_own_late": 0.9615,
+            "check": "ok"
+          },
+          "770": {
+            "invoices": 79,
+            "late_rate": 0.2911,
+            "flag_rate": 0.1013,
+            "false_alarm_rate": 0.0536,
+            "miss_rate": 0.7826,
+            "false_alarm_ratio": 0.4576,
+            "flag_vs_own_late": 0.3478,
+            "check": "ok"
+          },
+          "818": {
+            "invoices": 51,
+            "late_rate": 0.4706,
+            "flag_rate": 0.3333,
+            "false_alarm_rate": 0.0741,
+            "miss_rate": 0.375,
+            "false_alarm_ratio": 0.6327,
+            "flag_vs_own_late": 0.7083,
+            "check": "ok"
+          },
+          "897": {
+            "invoices": 49,
+            "late_rate": 0.5102,
+            "flag_rate": 0.2857,
+            "false_alarm_rate": 0.2083,
+            "miss_rate": 0.64,
+            "false_alarm_ratio": 1.7795,
+            "flag_vs_own_late": 0.56,
+            "check": "ok"
+          },
+          "ALL": {
+            "invoices": 320,
+            "late_rate": 0.3594,
+            "flag_rate": 0.2,
+            "false_alarm_rate": 0.1171,
+            "miss_rate": 0.6522,
+            "false_alarm_ratio": 1.0,
+            "flag_vs_own_late": 0.5565,
+            "check": "ok"
+          }
+        },
+        "hist_group": {
+          "enough": {
+            "invoices": 320,
+            "late_rate": 0.3594,
+            "flag_rate": 0.2,
+            "false_alarm_rate": 0.1171,
+            "miss_rate": 0.6522,
+            "false_alarm_ratio": 1.0,
+            "flag_vs_own_late": 0.5565,
+            "check": "ok"
+          },
+          "ALL": {
+            "invoices": 320,
+            "late_rate": 0.3594,
+            "flag_rate": 0.2,
+            "false_alarm_rate": 0.1171,
+            "miss_rate": 0.6522,
+            "false_alarm_ratio": 1.0,
+            "flag_vs_own_late": 0.5565,
+            "check": "ok"
+          }
+        }
+      },
+      "flag_rule": "top 20% of test scores",
+      "review": []
+    },
+    "model_b": {
+      "rule": "D-102",
+      "model": "model_b_logistic",
+      "fold": "test",
+      "flag_share": 0.2,
+      "limits": {
+        "false_alarm_ratio": 1.25,
+        "flag_vs_own_late": 1.25
+      },
+      "groups": {
+        "country_code": {
+          "391": {
+            "invoices": 64,
+            "late_rate": 0.2656,
+            "flag_rate": 0.0625,
+            "false_alarm_rate": 0.0426,
+            "miss_rate": 0.8824,
+            "false_alarm_ratio": 0.4154,
+            "flag_vs_own_late": 0.2353,
+            "check": "ok"
+          },
+          "406": {
+            "invoices": 77,
+            "late_rate": 0.3377,
+            "flag_rate": 0.3247,
+            "false_alarm_rate": 0.2549,
+            "miss_rate": 0.5385,
+            "false_alarm_ratio": 2.4883,
+            "flag_vs_own_late": 0.9615,
+            "check": "ok"
+          },
+          "770": {
+            "invoices": 79,
+            "late_rate": 0.2911,
+            "flag_rate": 0.0253,
+            "false_alarm_rate": 0.0,
+            "miss_rate": 0.913,
+            "false_alarm_ratio": 0.0,
+            "flag_vs_own_late": 0.087,
+            "check": "ok"
+          },
+          "818": {
+            "invoices": 51,
+            "late_rate": 0.4706,
+            "flag_rate": 0.3529,
+            "false_alarm_rate": 0.0741,
+            "miss_rate": 0.3333,
+            "false_alarm_ratio": 0.7231,
+            "flag_vs_own_late": 0.75,
+            "check": "ok"
+          },
+          "897": {
+            "invoices": 49,
+            "late_rate": 0.5102,
+            "flag_rate": 0.3061,
+            "false_alarm_rate": 0.1667,
+            "miss_rate": 0.56,
+            "false_alarm_ratio": 1.627,
+            "flag_vs_own_late": 0.6,
+            "check": "ok"
+          },
+          "ALL": {
+            "invoices": 320,
+            "late_rate": 0.3594,
+            "flag_rate": 0.2,
+            "false_alarm_rate": 0.1024,
+            "miss_rate": 0.6261,
+            "false_alarm_ratio": 1.0,
+            "flag_vs_own_late": 0.5565,
+            "check": "ok"
+          }
+        },
+        "hist_group": {
+          "enough": {
+            "invoices": 320,
+            "late_rate": 0.3594,
+            "flag_rate": 0.2,
+            "false_alarm_rate": 0.1024,
+            "miss_rate": 0.6261,
+            "false_alarm_ratio": 1.0,
+            "flag_vs_own_late": 0.5565,
+            "check": "ok"
+          },
+          "ALL": {
+            "invoices": 320,
+            "late_rate": 0.3594,
+            "flag_rate": 0.2,
+            "false_alarm_rate": 0.1024,
+            "miss_rate": 0.6261,
+            "false_alarm_ratio": 1.0,
+            "flag_vs_own_late": 0.5565,
+            "check": "ok"
+          }
+        }
+      },
+      "flag_rule": "top 20% of test scores",
+      "review": []
+    }
+  },
+  "verdict": {
+    "criteria": {
+      "M1": {
+        "status": "pass",
+        "evidence": "Stage 1 AUC 0.8451 vs baseline 0.6845; top-20% capture 0.6379 vs 0.486 (12526 invoices, 1690 late)"
+      },
+      "M2": {
+        "status": "pass",
+        "evidence": "AUC B minus A +0.0369 (95% +0.0037 to +0.0734); 320 IBM test invoices, 115 late"
+      },
+      "M3": {
+        "status": "pass",
+        "evidence": "Model B AUC 0.7867 (alarm at 0.95 or above the ceiling's 0.8242)"
+      },
+      "M4": {
+        "status": "fail",
+        "evidence": "D-102 REVIEW groups at the saved cut-off: {'stage1': ['business_code CA02', 'business_code U002', 'business_code U013', 'hist_group limited', 'hist_group none'], 'model_b': []}"
+      },
+      "M5": {
+        "status": "pass",
+        "evidence": "second independent run (bundles reloaded, populations rebuilt) identical"
+      }
+    },
+    "failed": [
+      "M4"
+    ],
+    "g3": "NOT PASSED: M4 fail",
+    "decided_by": "Evaluator (fresh session, T-027), 2026-11-29; thresholds are PROPOSED and need owner approval at G3",
+    "test_set_use": "first and only use of the test sets for these model versions"
+  },
+  "integrity": {
+    "outcome_definition": "paid more than 3 days after the due date",
+    "invoice_set_population": "set == 'test': paid invoices posted 2019-10-01 onward (12,526; 1,690 late)",
+    "ibm_population": "invoice date 2013-07-01 onward, unpaid on the Stage 2 date (D-103) (320; 115 late; 102 disputed)",
+    "cutoffs": "saved validation high cut-offs from models/validation_metrics.json; never set on the test set",
+    "notes": "data/synthetic/notes_masked.csv, SHA-256 611be44851c8b925e739ec9f52eac006862fcd1cccc541736a2c0d602fa69223; synthetic, seed 42, 70% of disputes noted by the Stage 2 day; rules-based reader (upper bound)"
+  }
+}
