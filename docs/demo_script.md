@@ -32,6 +32,9 @@ Click **Switch dataset** to the IBM set, **Run today's batch**, open **Invoices*
 Go to **Trust and limits**. "Tested once on unseen data, fairness checked with review routing, a person approves every message, and we say plainly what it cannot do yet."
 Close: "With client data, the next steps are retraining on their invoices, real collector notes, and fixing the fairness gaps per group."
 
+## Backup slide (only if asked "how would a client adopt this?")
+Open the Claude Doc "Late Payment Prototype v2", section 10.5, and show the two diagrams. Say: "Their ERP data replaces the invoice set and builds Dataset A. Their real collector notes replace our synthetic notes and build Dataset B. B goes live only if it beats A on their own data."
+
 ## If something goes wrong
 - App asleep or slow: Streamlit apps sleep when idle; open the link 10 minutes before and click through once.
 - No time for the IBM part: skip 4:00 to 4:40 and say one line about the 10-day check from the Start here page.
