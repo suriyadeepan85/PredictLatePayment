@@ -120,6 +120,99 @@ METRICS = {
     },
 }
 
+# reports/evaluation/metrics.json in the Evaluator's T-027 shape (test set). Distinct values so
+# each figure on the page can be traced to one place. Stage 1's 20% flagged count is not whole
+# (as on the real file); the late counts are. The baselines have no cut-off; the Stage 1
+# baseline's late count in the top 20% is an expected count (not whole).
+def _test(fold, invoices, late, auc, pr_auc, cutoff, high_flagged, high_late, precision, recall,
+          top_flagged, top_late, capture, mean_pred, actual, calibration, model):
+    return {"fold": fold, "split": "test", "invoices": invoices, "late": late, "auc": auc,
+            "pr_auc": pr_auc, "high_cutoff": cutoff, "precision_high": precision,
+            "recall_high": recall,
+            "high_counts": {"flagged": high_flagged, "late_flagged": high_late},
+            "top20": {"flagged": top_flagged, "late_in_top20": top_late, "late_total": late,
+                      "capture": capture},
+            "mean_predicted": mean_pred, "actual_late_rate": actual, "calibration": calibration,
+            "model_version": {"model": model, "bundle_sha256": model[:4] + "-sha" if cutoff else None}}
+
+
+def _tgroup(invoices, check="ok", far=1.0, fol=1.0, flag=0.2):
+    return {"invoices": invoices, "late_rate": 0.15, "flag_rate": flag, "false_alarm_rate": 0.1,
+            "miss_rate": 0.4, "false_alarm_ratio": far, "flag_vs_own_late": fol, "check": check}
+
+
+def _tfair(model, cutoff, groups, review):
+    return {"rule": "D-102", "model": model, "fold": "test", "flag_share": None,
+            "limits": {"false_alarm_ratio": 1.25, "flag_vs_own_late": 1.25}, "groups": groups,
+            "flag_rule": f"score >= saved validation high cut-off {cutoff}", "review": review}
+
+
+S1_FOLD = "test (fixture invoice set)"
+IBM_FOLD = "test (fixture IBM set)"
+EVALUATION = {
+    "split": "test",
+    "stage1": _test(S1_FOLD, 1002, 150, 0.8345, 0.6012, 0.2034, 225, 90, 0.4, 0.6,
+                    200.4, 96, 0.64, 0.141, 0.1497,
+                    [_cal("0.0-0.1", 700, 0.04, 0.05), _cal("0.1-0.2", 200, 0.13, 0.19),
+                     _cal("0.7-0.8", 40, 0.75, 0.70)], "stage1_logistic"),
+    "stage1_xgboost": _test(S1_FOLD, 1002, 150, 0.8401, 0.605, 0.25, 210, 88, 0.419, 0.5867,
+                            200.4, 98, 0.6533, 0.13, 0.1497, [_cal("0.0-0.1", 700, 0.03, 0.05)],
+                            "stage1_xgboost"),
+    "stage1_baseline": _test(S1_FOLD, 1002, 150, 0.6789, 0.3012, None, None, None, None, None,
+                             200.4, 70.25, 0.4683, 0.11, 0.1497, [_cal("0.0-0.1", 800, 0.0, 0.1)],
+                             "late last time (rule)"),
+    "model_a": _test(IBM_FOLD, 200, 80, 0.7412, 0.6234, 0.6111, 30, 21, 0.7, 0.2625,
+                     40, 24, 0.3, 0.42, 0.4, [_cal("0.3-0.4", 45, 0.35, 0.32)], "model_a_logistic"),
+    "model_b": _test(IBM_FOLD, 200, 80, 0.7756, 0.6401, 0.6789, 16, 12, 0.75, 0.15,
+                     40, 27, 0.3375, 0.41, 0.4, [_cal("0.4-0.5", 35, 0.44, 0.60)],
+                     "model_b_logistic"),
+    "ceiling": _test(IBM_FOLD, 200, 80, 0.8123, 0.7, None, None, None, None, None,
+                     40, 31, 0.3875, 0.4, 0.4, [], "ceiling_logistic"),
+    "ibm_baseline": _test(IBM_FOLD, 200, 80, 0.6301, 0.45, None, None, None, None, None,
+                          40, 22.5, 0.2813, 0.35, 0.4, [], "late last time (rule)"),
+    "b_vs_a": {
+        "auc": {"a": 0.7412, "b": 0.7756, "diff": 0.0344, "diff_pp": 3.44, "ci_low": 0.005,
+                "ci_high": 0.066, "resamples": 1000, "includes_zero": False},
+        "pr_auc": {"a": 0.6234, "b": 0.6401, "diff": 0.0167, "diff_pp": 1.67, "ci_low": -0.03,
+                   "ci_high": 0.06, "resamples": 1000, "includes_zero": True},
+        "top20_capture": {"a": 0.3, "b": 0.3375, "diff": 0.0375, "diff_pp": 3.75,
+                          "ci_low": -0.02, "ci_high": 0.1, "resamples": 1000,
+                          "includes_zero": True},
+        "late_caught_diff": 3, "late_caught": {"a": 24, "b": 27}, "seed": 42,
+    },
+    "ceiling_recovery": {"auc": 0.4824, "pr_auc": 0.2263, "top20_capture": 0.4286},
+    "fairness": {
+        "stage1": _tfair("stage1_logistic", 0.2034, {
+            "business_code": {"CA02": _tgroup(90, "REVIEW", 6.5, 1.9),
+                              "U001": _tgroup(800, "ok", 0.6, 0.9), "ALL": _tgroup(1002)},
+            "hist_group": {"enough": _tgroup(900), "none": _tgroup(12, "REVIEW", 7.25, 3.1),
+                           "ALL": _tgroup(1002)},
+        }, ["business_code CA02", "hist_group none"]),
+        "model_a": _tfair("model_a_logistic", 0.6111, {
+            "country_code": {"406": _tgroup(100), "407": _tgroup(100), "ALL": _tgroup(200)},
+        }, []),
+        "model_b": _tfair("model_b_logistic", 0.6789, {
+            "country_code": {"406": _tgroup(100, "ok", 2.4, 0.4, 0.1),
+                             "407": _tgroup(100, flag=0.06), "ALL": _tgroup(200, flag=0.08)},
+        }, []),
+    },
+    "integrity": {"outcome_definition": "paid more than 3 days after the due date",
+                  "invoice_set_population": "fixture test invoices (1,002; 150 late)",
+                  "ibm_population": "fixture IBM test invoices (200; 80 late)",
+                  "cutoffs": "saved validation high cut-offs; never set on the test set",
+                  "notes": "fixture notes, synthetic"},
+    "verdict": {"g3": "fixture verdict"},
+}
+
+
+def write_evaluation(path: Path) -> Path:
+    """Write the fixture test-set file where EVALUATION_METRICS_PATH points."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(EVALUATION, indent=2), encoding="utf-8")
+    return path
+
+
 THRESHOLDS = {
     "stage1": {"high": 0.141, "medium": 0.059, "fold": "fixture fold"},
     "model_a": {"high": 0.5, "medium": 0.3, "fold": "fixture fold"},

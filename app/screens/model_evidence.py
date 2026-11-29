@@ -2,7 +2,9 @@
 
 Every figure on this page is read from ``metrics.json`` (spec 2.2),
 ``fairness.json`` (2.1) and ``thresholds.json`` in the app data folder, or from the
-Evaluator's ``reports/evaluation/metrics.json`` once it exists. The page computes
+Evaluator's ``reports/evaluation/metrics.json`` (test set, T-027). When that file holds the
+Stage 1, Model A and Model B blocks, test figures lead and validation figures sit beside them,
+labelled; otherwise the page shows validation only. The page computes
 no metric (specs/agents/app_engineer.md rule 2): it only formats stored values
 (rounding, percent signs) and compares stored values with stored limits or with
 zero to choose a wording.
@@ -14,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 import pandas as pd
@@ -90,19 +93,75 @@ INTEGRITY_FIELDS = [
     ("test_set_status", "Test-set status"),
 ]
 
+# ---------------------------------------------------------------- test-set wording (T-027, D-143)
+# Shown when the Evaluator's reports/evaluation/metrics.json exists and holds the three stage
+# blocks; otherwise the page shows validation only, as before T-028.
+TEST_LABEL = "Test set (unseen invoices, real outcomes)"
+TEST_DONE = "done: real outcomes, scored once (Nov 29)"
+TEST_INCOMPLETE = ("The test-set file was found but does not hold the Stage 1, Model A and "
+                   "Model B figures, so only validation figures are shown.")
+TEST_REQUIRED = ("invoices", "late", "auc", "pr_auc", "top20", "mean_predicted",
+                 "actual_late_rate")
+TEST_BANNER = (f"Each result leads with the {TEST_LABEL}. Figures beside them marked "
+               f"\"{VALIDATION_LABEL}\" are the earlier check, for comparison. Open invoices are "
+               "a forecast only and are never in any metric.")
+RELIABLE = "statistically reliable"
+# Review T-025 n2: Model A uses no notes, so its results carry this caption, not the
+# synthetic-notes one (which stays on Model B, the A vs B comparison and Model B's tables).
+MODEL_A_CAPTION = "History only: no notes used; shown as the baseline for Stage 2."
+VAL_LAST = f"{VALIDATION_LABEL} (last fold)"
+BASELINE_COL = "Baseline for comparison (test set)"
+BASELINE_NAME = {"stage1": "stage1_baseline", "model_a": "ibm_baseline",
+                 "model_b": "ibm_baseline"}
+BASELINE_LINE = ("Baseline: \"late last time\" (a customer's last invoice was late), scored on the "
+                 "same test invoices; it has no cut-off, so no precision or recall.")
+NO_CUTOFF = "no cut-off"
+NOT_LOADED = "not loaded"
+# D-146 (owner, Nov 29). {n} is the number of REVIEW groups in the test fairness file.
+D146_LINE = ("G3 accepted with a condition (D-146): {n} Stage 1 groups fail the fairness check; "
+             "the app always routes them to review, never chase.")
+# D-145 (owner, Nov 29). {val_late}: Model B's validation late rate; {test_flag}: Model B's test
+# flag rate at that cut-off (fairness file, ALL row). Both read from the files.
+D145_NOTE = ("Model B's 'Likely late' line was set on validation data where {val_late} of "
+             "invoices were late, so on the test set it flags only {test_flag}. It was not moved "
+             "after seeing test results.")
+CEILING_LINE = ("Share of the ceiling's gain that Model B recovers, (B minus A) ÷ (ceiling minus A); "
+                "the ceiling model is given the real Disputed flag and is for evaluation only "
+                "(test AUC {auc}): AUC {r_auc}, PR-AUC {r_pr}, top-20% capture {r_top}.")
+XGB_TEST_LINE = ("On the test set: XGBoost AUC {x_auc} against {l_auc} for logistic regression; "
+                 "top-20% capture {x_top} against {l_top}. The app's choice was made on validation "
+                 "and was not changed after seeing test results.")
+NUMBER_WORDS = {0: "no", 1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six",
+                7: "seven", 8: "eight", 9: "nine", 10: "ten"}
+TEST_INTEGRITY_FIELDS = [
+    ("outcome_definition", "Outcome definition"),
+    ("invoice_set_population", "Stage 1 test population"),
+    ("ibm_population", "Stage 2 test population"),
+    ("cutoffs", "Cut-offs"),
+    ("notes", "Notes (Stage 2)"),
+]
+TEST_STATUS = "Test-set status: scored once with real outcomes; the figures are shown above."
+
 
 # ---------------------------------------------------------------- formatting (display only)
 
+def _half_up(v, places: int, scale: int = 1) -> str:
+    """Round the stored decimal half up, as the Evaluator's report does (0.6435 shows 0.644, not
+    the binary-float 0.643), so one stored value never shows two ways on the page."""
+    d = Decimal(str(v)) * scale
+    return f"{d.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP):.{places}f}"
+
+
 def f3(v) -> str:
-    return NOT_DEFINED if v is None else f"{float(v):.3f}"
+    return NOT_DEFINED if v is None else _half_up(v, 3)
 
 
 def f2(v) -> str:
-    return NOT_DEFINED if v is None else f"{float(v):.2f}"
+    return NOT_DEFINED if v is None else _half_up(v, 2)
 
 
 def pct(v) -> str:
-    return NOT_DEFINED if v is None else f"{float(v):.1%}"
+    return NOT_DEFINED if v is None else _half_up(v, 1, 100) + "%"
 
 
 def count(v) -> str:
@@ -145,9 +204,17 @@ def load_metrics() -> dict | None:
 
 # ---------------------------------------------------------------- builders (pure)
 
+def test_ready(evaluation) -> bool:
+    """The Evaluator's file holds the Stage 1, Model A and Model B test blocks."""
+    if not isinstance(evaluation, dict):
+        return False
+    return all(isinstance(evaluation.get(k), dict)
+               and all(f in evaluation[k] for f in TEST_REQUIRED)
+               for k in ("stage1", "model_a", "model_b"))
+
+
 def progression(evaluation: dict | None) -> list[tuple[str, str]]:
-    test = ("done: figures with real outcomes, from the Evaluator" if evaluation is not None
-            else TEST_WAITING)
+    test = TEST_DONE if test_ready(evaluation) else TEST_WAITING
     return [
         ("Training", "done"),
         ("Validation", f"done: {VALIDATION_LABEL}"),
@@ -215,7 +282,7 @@ def interval_includes_zero(line: dict) -> bool:
     return float(line["ci_low"]) <= 0.0 <= float(line["ci_high"])
 
 
-def b_vs_a_table(b_vs_a: dict) -> pd.DataFrame:
+def b_vs_a_table(b_vs_a: dict, reliable: str = INTERVAL_EXCLUDES_ZERO) -> pd.DataFrame:
     rows = []
     for k, name in B_VS_A_METRICS.items():
         line = b_vs_a.get(k)
@@ -233,7 +300,7 @@ def b_vs_a_table(b_vs_a: dict) -> pd.DataFrame:
             "Difference (percentage points)": diff_pp,
             "95% interval": (f"{signed3(line['ci_low'])} to {signed3(line['ci_high'])} "
                              f"({signed_pp(line['ci_low'])} to {signed_pp(line['ci_high'])})"),
-            "Reading": NOT_RELIABLE if interval_includes_zero(line) else INTERVAL_EXCLUDES_ZERO,
+            "Reading": NOT_RELIABLE if interval_includes_zero(line) else reliable,
         })
     return pd.DataFrame(rows)
 
@@ -313,11 +380,11 @@ def why_flagged(row: dict, limits: dict) -> str:
     return ""
 
 
-def fairness_rule_line(fair: dict) -> str:
+def fairness_rule_line(fair: dict, label: str = VALIDATION_LABEL) -> str:
     """The D-102 rule in words, with the limits stored in the fairness file."""
     first = next((f for f in fair.values() if isinstance(f, dict) and f.get("limits")), {})
     lim = first.get("limits") or {}
-    return (f"{VALIDATION_LABEL}. A group is REVIEW when both hold: its false-alarm rate is "
+    return (f"{label}. A group is REVIEW when both hold: its false-alarm rate is "
             f"above {f2(lim.get('false_alarm_ratio'))} times the overall (ALL) rate, and it is "
             f"flagged at more than {f2(lim.get('flag_vs_own_late'))} times its own late rate. "
             "Likely late invoices in a REVIEW group show the action \"review\". "
@@ -386,6 +453,207 @@ def xgb_table(metrics: dict) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+
+# ---------------------------------------------------------------- test-set builders (pure, T-028)
+
+def _with_counts(share, part, total) -> str:
+    """A stored share with its stored whole counts, e.g. "63.8% (1,078 of 1,690)". Counts that
+    are not whole (an expected count under tied scores) are left out."""
+    if share is None:
+        return NOT_DEFINED
+    if whole(part, total):
+        return f"{pct(share)} ({count(part)} of {count(total)})"
+    return pct(share)
+
+
+def _capture_cell(m: dict | None) -> str:
+    if not m:
+        return NOT_LOADED
+    t = m.get("top20") or {}
+    return _with_counts(t.get("capture"), t.get("late_in_top20"), t.get("late_total"))
+
+
+def _cut(m: dict | None, field: str) -> str:
+    """Precision or recall at the high cut-off with its counts; "no cut-off" for a baseline."""
+    if not m:
+        return NOT_LOADED
+    if m.get("high_cutoff") is None:
+        return NO_CUTOFF
+    h = m.get("high_counts") or {}
+    total = h.get("flagged") if field == "precision_high" else m.get("late")
+    return _with_counts(m.get(field), h.get("late_flagged"), total)
+
+
+def _num(m: dict | None, field: str) -> str:
+    return NOT_LOADED if not m else f3(m.get(field))
+
+
+def _pred_actual(m: dict | None) -> str:
+    return (NOT_LOADED if not m
+            else f"{pct(m.get('mean_predicted'))} vs {pct(m.get('actual_late_rate'))}")
+
+
+def _invoices(m: dict | None) -> str:
+    return NOT_LOADED if not m else f"{count(m['invoices'])} ({count(m['late'])} late)"
+
+
+def test_side_by_side(evaluation: dict, metrics: dict | None, key: str) -> pd.DataFrame:
+    """One model: test figures first, validation (last fold and card average) beside them, and
+    the rule baseline on the same test invoices."""
+    t = evaluation[key]
+    v = (metrics or {}).get(key)
+    card = (v or {}).get("card_validation") or {}
+    b = evaluation.get(BASELINE_NAME[key])
+    card_col = f"{VALIDATION_LABEL} ({CARD_LABEL.get(key, 'Model card')})"
+    no_card = NOT_LOADED if not v else ""
+    cut_b = NO_CUTOFF if b else NOT_LOADED
+    rows = [
+        ("AUC", _num(t, "auc"), _num(v, "auc"), f3(card.get("auc")) if v else NOT_LOADED,
+         _num(b, "auc"), PLAIN["auc"]),
+        ("PR-AUC", _num(t, "pr_auc"), _num(v, "pr_auc"),
+         f3(card.get("pr_auc")) if v else NOT_LOADED, _num(b, "pr_auc"), PLAIN["pr_auc"]),
+        ("Top-20% capture", _capture_cell(t), _capture_cell(v),
+         pct(card.get("top20_capture")) if v else NOT_LOADED, _capture_cell(b),
+         PLAIN["top20_capture"]),
+        ("Precision at the high cut-off", _cut(t, "precision_high"), _cut(v, "precision_high"),
+         no_card, _cut(b, "precision_high") if b else NOT_LOADED, PLAIN["precision_high"]),
+        ("Recall at the high cut-off", _cut(t, "recall_high"), _cut(v, "recall_high"), no_card,
+         _cut(b, "recall_high") if b else NOT_LOADED, PLAIN["recall_high"]),
+        ("High cut-off", _num(t, "high_cutoff"), _num(v, "high_cutoff"), no_card, cut_b,
+         PLAIN["high_cutoff"] + " Saved on validation; never set on the test set."),
+        ("Predicted vs actual late rate", _pred_actual(t), _pred_actual(v), no_card,
+         _pred_actual(b), PLAIN["predicted_vs_actual"]),
+        ("Invoices evaluated", _invoices(t), _invoices(v), no_card, _invoices(b),
+         PLAIN["invoices"]),
+    ]
+    return pd.DataFrame(rows, columns=["Measure", TEST_LABEL, VAL_LAST, card_col, BASELINE_COL,
+                                       "What it means"])
+
+
+def test_worked_capture(m: dict) -> str:
+    """Test top-20% capture as a worked calculation with the file's whole counts."""
+    t = m.get("top20") or {}
+    if not whole(t.get("late_in_top20"), t.get("late_total")):
+        return f"Test set: top-20% capture is {pct(t.get('capture'))}."
+    return (f"Test set: of the {count(t['late_total'])} invoices that turned out late, "
+            f"{count(t['late_in_top20'])} were in the riskiest 20% of the {count(m['invoices'])} "
+            f"invoices: {count(t['late_in_top20'])} ÷ {count(t['late_total'])} = "
+            f"{pct(t['capture'])}.")
+
+
+def test_cutoff_worked(m: dict) -> list[str]:
+    """Precision and recall at the saved high cut-off, worked with the file's counts."""
+    h = m.get("high_counts") or {}
+    if m.get("high_cutoff") is None or not whole(h.get("flagged"), h.get("late_flagged"),
+                                                  m.get("late")):
+        return []
+    fl, lf, late = count(h["flagged"]), count(h["late_flagged"]), count(m["late"])
+    return [
+        (f"Test set, precision at the saved high cut-off ({f3(m['high_cutoff'])}): {lf} of the "
+         f"{fl} invoices labelled Likely late were late: {lf} ÷ {fl} = {pct(m['precision_high'])}."),
+        (f"Test set, recall at the same cut-off: {lf} of the {late} late invoices were labelled "
+         f"Likely late: {lf} ÷ {late} = {pct(m['recall_high'])}."),
+    ]
+
+
+def test_practical_line(b_vs_a: dict, invoices, late) -> str:
+    """The late-caught difference with both counts, and whether it is statistically reliable."""
+    line = practical_line(b_vs_a, invoices)
+    if not line:
+        return ""
+    lc = b_vs_a.get("late_caught") or {}
+    if whole(lc.get("a"), lc.get("b"), late):
+        line = (line[:-1] + f" ({count(lc['b'])} against {count(lc['a'])} of {count(late)} "
+                "late).")
+    top = b_vs_a.get("top20_capture")
+    if isinstance(top, dict):
+        word = NOT_RELIABLE if interval_includes_zero(top) else RELIABLE
+        line += f" This difference is {word}."
+    return line
+
+
+def ceiling_line(evaluation: dict) -> str:
+    r = evaluation.get("ceiling_recovery") or {}
+    c = evaluation.get("ceiling") or {}
+    if not r:
+        return ""
+    return CEILING_LINE.format(auc=f3(c.get("auc")), r_auc=pct(r.get("auc")),
+                               r_pr=pct(r.get("pr_auc")), r_top=pct(r.get("top20_capture")))
+
+
+def review_count(fair_stage1: dict) -> int:
+    """Number of REVIEW groups, read from the file's list (or its REVIEW checks)."""
+    if isinstance(fair_stage1.get("review"), list):
+        return len(fair_stage1["review"])
+    return sum(1 for groups in (fair_stage1.get("groups") or {}).values()
+               for k, r in groups.items() if k != "ALL" and str(r.get("check")).upper() == "REVIEW")
+
+
+def d146_line(evaluation: dict) -> str:
+    f = ((evaluation.get("fairness") or {}).get("stage1")) or {}
+    n = review_count(f)
+    return D146_LINE.format(n=NUMBER_WORDS.get(n, str(n)))
+
+
+def _all_flag_rate(fair: dict | None):
+    for groups in ((fair or {}).get("groups") or {}).values():
+        if "ALL" in groups:
+            return groups["ALL"].get("flag_rate")
+    return None
+
+
+def d145_note(evaluation: dict, metrics: dict | None) -> str:
+    """Model B's validation late rate (app metrics.json) and its test flag rate (the test
+    fairness file's ALL row), both read from the files."""
+    val = ((metrics or {}).get("model_b") or {}).get("actual_late_rate")
+    flag = _all_flag_rate((evaluation.get("fairness") or {}).get("model_b"))
+    val_t = NOT_DEFINED if val is None else f"{float(val):.0%}"
+    return D145_NOTE.format(val_late=val_t, test_flag=pct(flag))
+
+
+def fairness_heading(name: str, f: dict, label: str) -> str:
+    """Table heading: which check, and how invoices were flagged (share or saved cut-off)."""
+    how = (f"flagged share {pct(f.get('flag_share'))}" if f.get("flag_share") is not None
+           else f"flag rule: {f.get('flag_rule', NOT_DEFINED)}")
+    return f"**{name}** ({label}; {how})"
+
+
+def test_xgb_table(evaluation: dict, metrics: dict | None) -> pd.DataFrame:
+    rows = []
+    for name, key in [("Logistic regression (used by the app)", "stage1"),
+                      ("XGBoost (comparison only)", "stage1_xgboost")]:
+        t = evaluation.get(key) or {}
+        v = (metrics or {}).get(key) or {}
+        card = v.get("card_validation") or {}
+        rows.append({"Model": name,
+                     "AUC, test": f3(t.get("auc")),
+                     "Top-20% capture, test": _capture_cell(t) if t else NOT_LOADED,
+                     "AUC, validation card average": f3(card.get("auc")),
+                     "Top-20% capture, validation card average": pct(card.get("top20_capture"))})
+    return pd.DataFrame(rows)
+
+
+def xgb_test_line(evaluation: dict) -> str:
+    lr, xg = evaluation.get("stage1") or {}, evaluation.get("stage1_xgboost") or {}
+    if not xg:
+        return ""
+    return XGB_TEST_LINE.format(x_auc=f3(xg.get("auc")), l_auc=f3(lr.get("auc")),
+                                x_top=pct((xg.get("top20") or {}).get("capture")),
+                                l_top=pct((lr.get("top20") or {}).get("capture")))
+
+
+def test_integrity_rows(evaluation: dict) -> pd.DataFrame:
+    ig = evaluation.get("integrity") or {}
+    rows = [{"Item": label, "Value": str(ig[k])} for k, label in TEST_INTEGRITY_FIELDS if k in ig]
+    for key, name in (("stage1", "Stage 1 logistic"), ("stage1_xgboost", "Stage 1 XGBoost"),
+                      ("model_a", "Model A"), ("model_b", "Model B"), ("ceiling", "Ceiling")):
+        mv = (evaluation.get(key) or {}).get("model_version") or {}
+        if mv.get("bundle_sha256"):
+            rows.append({"Item": f"Model version: {name}",
+                         "Value": f"{mv.get('model', key)}; bundle_sha256: {mv['bundle_sha256']}"})
+    return pd.DataFrame(rows, columns=["Item", "Value"])
+
+
 # ---------------------------------------------------------------- render
 
 def _table(df: pd.DataFrame) -> None:
@@ -396,10 +664,21 @@ def _synthetic_caption() -> None:
     st.caption(f"{C.TAG_SYNTHETIC}: {STAGE2_SYNTHETIC}")
 
 
+def _model_a_caption() -> None:
+    st.caption(MODEL_A_CAPTION)
+
+
+def _stage2_caption(key: str) -> None:
+    """Model B carries the synthetic-notes caption; Model A the history-only one."""
+    if key == "model_a":
+        _model_a_caption()
+    elif key in STAGE2_KEYS:
+        _synthetic_caption()
+
+
 def _model_block(metrics: dict, key: str) -> None:
     m = metrics[key]
-    if key in STAGE2_KEYS:
-        _synthetic_caption()
+    _stage2_caption(key)
     st.markdown(f"**{STAGES[key]}**")
     st.caption(f"{VALIDATION_LABEL}. Fold: {m['fold']}")
     _table(side_by_side(metrics, key))
@@ -407,6 +686,57 @@ def _model_block(metrics: dict, key: str) -> None:
     p = precision_worked(m)
     if p:
         st.write(f"Precision at the high cut-off: {p}")
+
+
+def _test_model_block(evaluation: dict, metrics: dict | None, key: str) -> None:
+    t = evaluation[key]
+    _stage2_caption(key)
+    st.markdown(f"**{STAGES[key]}**")
+    val_fold = ((metrics or {}).get(key) or {}).get("fold")
+    st.caption(f"{TEST_LABEL}: {t.get('fold', '')}"
+               + (f". Beside it, {VALIDATION_LABEL}: fold {val_fold}" if val_fold else ""))
+    _table(test_side_by_side(evaluation, metrics, key))
+    st.write(test_worked_capture(t))
+    for line in test_cutoff_worked(t):
+        st.write(line)
+    if key == "model_b":
+        st.info(d145_note(evaluation, metrics))
+
+
+def _calibration_tables(source: dict, label: str) -> None:
+    for key in ("stage1", "model_b", "model_a"):
+        m = source.get(key)
+        if not m:
+            continue
+        _stage2_caption(key)
+        st.markdown(f"**{STAGES[key]}** ({label}; fold: {m.get('fold', '')})")
+        _table(calibration_table(m))
+        st.write(calibration_line(m))
+
+
+def _fairness_tables(fair: dict, label: str) -> None:
+    for key, name in FAIRNESS_TABLES.items():
+        f = fair.get(key)
+        if not f:
+            st.caption(f"{name}: fairness table not loaded yet")
+            continue
+        _stage2_caption(key)
+        st.markdown(fairness_heading(name, f, label))
+        _table(fairness_table(f))
+
+
+def _integrity_expanders(metrics: dict) -> None:
+    integrity = metrics.get("integrity") or {}
+    names = {**STAGES, "stage1_xgboost": "Stage 1: XGBoost (comparison only)"}
+    for key in ("stage1", "model_a", "model_b", "stage1_xgboost"):
+        entry = integrity.get(key)
+        if not entry:
+            continue
+        with st.expander(names.get(key, key), expanded=key == "stage1"):
+            _table(integrity_rows(entry))
+            lims = entry.get("limitations") or []
+            if lims:
+                st.markdown("**Limitations**\n" + "\n".join(f"- {x}" for x in lims))
 
 
 def render(data: dict) -> None:
@@ -419,10 +749,102 @@ def render(data: dict) -> None:
     st.subheader("Where the evidence stands")
     for i, (step, status) in enumerate(progression(evaluation), start=1):
         st.markdown(f"{i}. **{step}**: {status}")
-    if evaluation is not None:
-        st.markdown("**Test set (Evaluator, real outcomes)**")
-        st.json(evaluation)
 
+    if test_ready(evaluation):
+        _render_test(data, metrics, evaluation)
+        return
+    if evaluation is not None:
+        st.warning(TEST_INCOMPLETE)
+    _render_validation(data, metrics)
+
+
+def _render_test(data: dict, metrics: dict | None, evaluation: dict) -> None:
+    """Test figures lead; validation figures sit beside them, labelled."""
+    if metrics is None:
+        st.warning("Validation figures are not loaded (metrics.json is missing from the app data "
+                   "folder); only test-set figures are shown.")
+    st.info(TEST_BANNER)
+
+    # Stage 1 and Stage 2
+    st.subheader("How effective is each stage?")
+    st.caption(DISCLOSURE)
+    st.caption(BASELINE_LINE)
+    st.caption(C.TAG_ACTUAL)
+    _test_model_block(evaluation, metrics, "stage1")
+    t = data.get("thresholds", {}).get("stage1") or {}
+    if "high" in t:
+        st.caption(f"The app's default high cut-off (thresholds.json): {f3(t['high'])}")
+    _test_model_block(evaluation, metrics, "model_b")
+    _test_model_block(evaluation, metrics, "model_a")
+
+    # Does Stage 2 add value
+    st.subheader("Does Stage 2 add value?")
+    st.caption(f"{TEST_LABEL}. Model A against Model B on the same IBM-set invoices only. "
+               f"{DISCLOSURE}")
+    _synthetic_caption()
+    bva = evaluation.get("b_vs_a") or {}
+    _table(b_vs_a_table(bva, RELIABLE))
+    res = next((v.get("resamples") for v in bva.values() if isinstance(v, dict) and "resamples" in v),
+               None)
+    st.caption("95% bootstrap interval on the same invoices"
+               + (f", {count(res)} resamples" if res is not None else "")
+               + f". \"{RELIABLE}\" means the interval excludes zero; \"{NOT_RELIABLE}\" means it "
+               "includes zero, so the difference could be chance.")
+    mb = evaluation["model_b"]
+    line = test_practical_line(bva, mb.get("invoices"), mb.get("late"))
+    if line:
+        st.write(line)
+    cl = ceiling_line(evaluation)
+    if cl:
+        st.write(cl)
+    vbva = (metrics or {}).get("b_vs_a")
+    if vbva:
+        st.markdown(f"**{VALIDATION_LABEL}** (for comparison)")
+        _synthetic_caption()
+        _table(b_vs_a_table(vbva))
+        vline = practical_line(vbva, (metrics.get("model_b") or {}).get("invoices"))
+        if vline:
+            st.write(vline)
+
+    # Calibration
+    st.subheader("Calibration: do the probabilities mean what they say?")
+    st.caption(TEST_LABEL)
+    _calibration_tables(evaluation, TEST_LABEL)
+    if metrics:
+        with st.expander(f"{VALIDATION_LABEL}: calibration tables"):
+            _calibration_tables(metrics, VALIDATION_LABEL)
+
+    # Fairness
+    st.subheader("Fairness (D-102)")
+    tfair = evaluation.get("fairness") or {}
+    st.caption(fairness_rule_line(tfair, TEST_LABEL))
+    st.warning(d146_line(evaluation))
+    _fairness_tables(tfair, TEST_LABEL)
+    vfair = data.get("fairness") or {}
+    if vfair:
+        with st.expander(f"{VALIDATION_LABEL}: fairness tables"):
+            st.caption(fairness_rule_line(vfair))
+            _fairness_tables(vfair, VALIDATION_LABEL)
+
+    # XGBoost vs logistic
+    if "stage1_xgboost" in evaluation:
+        st.subheader("XGBoost against logistic regression (Stage 1)")
+        _table(test_xgb_table(evaluation, metrics))
+        if metrics and "stage1_xgboost" in metrics:
+            st.write(choice_line(metrics))
+        st.write(xgb_test_line(evaluation))
+
+    # Integrity
+    st.subheader("Can I trust the evaluation?")
+    st.write(TEST_STATUS)
+    with st.expander(TEST_LABEL, expanded=True):
+        _table(test_integrity_rows(evaluation))
+    if metrics:
+        _integrity_expanders(metrics)
+
+
+def _render_validation(data: dict, metrics: dict | None) -> None:
+    """No usable test-set file: validation figures only (the page before T-028)."""
     if metrics is None:
         st.warning("Validation figures are not loaded yet (metrics.json is missing from the "
                    "app data folder).")
@@ -467,8 +889,7 @@ def render(data: dict) -> None:
     st.caption(VALIDATION_LABEL)
     for key in ("stage1", "model_b", "model_a"):
         m = metrics[key]
-        if key in STAGE2_KEYS:
-            _synthetic_caption()
+        _stage2_caption(key)
         st.markdown(f"**{STAGES[key]}** (fold: {m['fold']})")
         _table(calibration_table(m))
         st.write(calibration_line(m))
@@ -482,8 +903,7 @@ def render(data: dict) -> None:
         if not f:
             st.caption(f"{name}: fairness table not loaded yet")
             continue
-        if key in STAGE2_KEYS:
-            _synthetic_caption()
+        _stage2_caption(key)
         st.markdown(f"**{name}** (fold: {f.get('fold', '')}; flagged share {pct(f.get('flag_share'))})")
         _table(fairness_table(f))
 
@@ -496,16 +916,5 @@ def render(data: dict) -> None:
 
     # Integrity
     st.subheader("Can I trust the evaluation?")
-    st.write("Test-set status: " + ("figures with real outcomes from the Evaluator, shown above"
-                                    if evaluation is not None else TEST_WAITING))
-    integrity = metrics.get("integrity") or {}
-    names = {**STAGES, "stage1_xgboost": "Stage 1: XGBoost (comparison only)"}
-    for key in ("stage1", "model_a", "model_b", "stage1_xgboost"):
-        entry = integrity.get(key)
-        if not entry:
-            continue
-        with st.expander(names.get(key, key), expanded=key == "stage1"):
-            _table(integrity_rows(entry))
-            lims = entry.get("limitations") or []
-            if lims:
-                st.markdown("**Limitations**\n" + "\n".join(f"- {x}" for x in lims))
+    st.write("Test-set status: " + TEST_WAITING)
+    _integrity_expanders(metrics)

@@ -492,14 +492,17 @@ def test_a16_page_shows_file_figures_and_labels():
 
 
 def test_a16_test_step_uses_evaluator_file_when_present(env):
+    """T-028: a test-set file without the three stage blocks is not used; validation only, with
+    a warning (the full file is covered by the T-028 tests below)."""
     path = env / "evaluation" / "metrics.json"
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps({"stage1": {"auc": 0.7777}}), encoding="utf-8")
     at = evidence_page()
     t = page_text(at)
-    assert ME.TEST_WAITING not in t
-    assert "Test set (Evaluator, real outcomes)" in t
-    assert "0.7777" in str([j.value for j in at.json])
+    assert not at.exception
+    assert ME.TEST_INCOMPLETE in t and ME.TEST_WAITING in t
+    assert "0.7777" not in t and not at.json
+    assert ME.worked_capture(M["stage1"]) in t
 
 
 def test_a16_page_without_metrics_file(tmp_path, monkeypatch):
@@ -721,8 +724,12 @@ def test_t023_m1_synthetic_caption_in_view_above_every_stage2_result():
     cal_head = first(lambda t, v: v.startswith("Calibration"))
     cal_b = first(lambda t, v: v.startswith(f"**{ME.STAGES['model_b']}** (fold:"))
     cal_a = first(lambda t, v: v.startswith(f"**{ME.STAGES['model_a']}** (fold:"))
-    for block in (b_block, a_block, cal_b, cal_a):
+    for block in (b_block, cal_b):
         assert block - 1 in caps, vis[block]                 # the element right above it
+    # T-028 (review T-025 n2): Model A uses no notes, so its blocks carry the history-only caption
+    for block in (a_block, cal_a):
+        assert vis[block - 1][1] == ME.MODEL_A_CAPTION, vis[block - 1]
+        assert block - 1 not in caps
     assert any(bva_head < c < cal_head for c in caps)        # above the A vs B table
     assert C.TAG_ACTUAL in [v for _, v in vis]               # Stage 1 tagged as actual data
 
@@ -844,3 +851,203 @@ def test_t023_m_r7_stage1_scores_shared_across_sessions(monkeypatch, tmp_path):
     b = go(login(new_app()), "Dashboard")                    # a new session
     assert [c for c in fake_predict.CALLS if c[0] == "stage1"] == [("stage1", len(rows))]
     assert a.session_state["stage1_scores"]["scored_at"] == b.session_state["stage1_scores"]["scored_at"]
+
+
+# ---------------------------------------------------------------- T-028 evidence page leads with the test set
+
+E = FX.EVALUATION
+
+
+@pytest.fixture
+def test_file(env):
+    return FX.write_evaluation(env / "evaluation" / "metrics.json")
+
+
+def test_t028_progression_and_readiness():
+    assert ME.test_ready(E) and not ME.test_ready(None) and not ME.test_ready({"stage1": {}})
+    assert ME.progression(E) == [("Training", "done"),
+                                 ("Validation", "done: Validation on the training period"),
+                                 ("Test set", "done: real outcomes, scored once (Nov 29)"),
+                                 ("Open invoices", "forecast only, no accuracy claim")]
+    assert ME.progression(None)[2] == ("Test set", "waiting for the Evaluator")
+
+
+def test_t028_stage_blocks_lead_with_test_figures():
+    s1 = ME.test_side_by_side(E, M, "stage1")
+    test, val, base = ME.TEST_LABEL, ME.VAL_LAST, ME.BASELINE_COL
+    assert list(s1.columns)[:3] == ["Measure", "Test set (unseen invoices, real outcomes)",
+                                    "Validation on the training period (last fold)"]
+    expected = {  # measure: (test, validation last fold, baseline), written from the fixtures
+        "AUC": ("0.835", "0.812", "0.679"),
+        "PR-AUC": ("0.601", "0.543", "0.301"),
+        "Top-20% capture": ("64.0% (96 of 150)", "65.0% (52 of 80)", "46.8%"),
+        "Precision at the high cut-off": ("40.0% (90 of 225)", "52.0% (52 of 100)", "no cut-off"),
+        "Recall at the high cut-off": ("60.0% (90 of 150)", "65.0% (52 of 80)", "no cut-off"),
+        "High cut-off": ("0.203", "0.203", "no cut-off"),
+        "Predicted vs actual late rate": ("14.1% vs 15.0%", "14.1% vs 16.0%", "11.0% vs 15.0%"),
+        "Invoices evaluated": ("1,002 (150 late)", "500 (80 late)", "1,002 (150 late)"),
+    }
+    for measure, (t, v, b) in expected.items():
+        assert (cells(s1, measure, test), cells(s1, measure, val), cells(s1, measure, base)) == \
+            (t, v, b), measure
+    assert "70.2" not in s1.to_csv() and "200.4" not in s1.to_csv()   # expected/fractional counts
+    mb = ME.test_side_by_side(E, M, "model_b")
+    assert cells(mb, "AUC", test) == "0.776" and cells(mb, "AUC", base) == "0.630"
+    assert cells(mb, "Top-20% capture", test) == "33.8% (27 of 80)"
+    assert cells(mb, "Top-20% capture", val) == "34.4%"                # 17.2 of 50: not whole
+    assert cells(mb, "Precision at the high cut-off", test) == "75.0% (12 of 16)"
+    ma = ME.test_side_by_side(E, M, "model_a")
+    assert cells(ma, "Recall at the high cut-off", test) == "26.3% (21 of 80)"   # 0.2625 half up
+    assert ME.test_worked_capture(E["stage1"]) == (
+        "Test set: of the 150 invoices that turned out late, 96 were in the riskiest 20% of the "
+        "1,002 invoices: 96 ÷ 150 = 64.0%.")
+    assert ME.test_cutoff_worked(E["stage1"]) == [
+        "Test set, precision at the saved high cut-off (0.203): 90 of the 225 invoices labelled "
+        "Likely late were late: 90 ÷ 225 = 40.0%.",
+        "Test set, recall at the same cut-off: 90 of the 150 late invoices were labelled Likely "
+        "late: 90 ÷ 150 = 60.0%."]
+    assert ME.test_cutoff_worked(E["stage1_baseline"]) == []
+    # no validation file: test figures still show
+    assert cells(ME.test_side_by_side(E, None, "stage1"), "AUC", val) == ME.NOT_LOADED
+
+
+def test_t028_b_vs_a_reliability_ceiling_and_notes():
+    t = ME.b_vs_a_table(E["b_vs_a"], ME.RELIABLE).set_index("Measure")
+    assert t["Reading"].tolist() == ["statistically reliable", "not statistically reliable",
+                                     "not statistically reliable"]
+    assert t.loc["AUC", "Difference (percentage points)"] == "+3.4 pp"
+    assert t.loc["AUC", "95% interval"] == "+0.005 to +0.066 (+0.5 pp to +6.6 pp)"
+    assert ME.test_practical_line(E["b_vs_a"], 200, 80) == (
+        "In practice: Model B finds 3 more late invoices than Model A in its riskiest 20% on the "
+        "same 200 invoices (27 against 24 of 80 late). This difference is not statistically "
+        "reliable.")
+    assert ME.ceiling_line(E) == (
+        "Share of the ceiling's gain that Model B recovers, (B minus A) ÷ (ceiling minus A); the "
+        "ceiling model is given the real Disputed flag and is for evaluation only (test AUC "
+        "0.812): AUC 48.2%, PR-AUC 22.6%, top-20% capture 42.9%.")
+    assert ME.d145_note(E, M) == (
+        "Model B's 'Likely late' line was set on validation data where 41% of invoices were late, "
+        "so on the test set it flags only 8.0%. It was not moved after seeing test results.")
+    assert ME.d146_line(E) == (
+        "G3 accepted with a condition (D-146): two Stage 1 groups fail the fairness check; the app "
+        "always routes them to review, never chase.")
+    # the validation reading keeps its pre-T-028 wording
+    assert ME.b_vs_a_table(M["b_vs_a"])["Reading"].tolist()[1] == ME.INTERVAL_EXCLUDES_ZERO
+
+
+def test_t028_real_file_wording_from_its_values():
+    """The real file's B vs A flags give: AUC reliable, PR-AUC and top-20% not (D-143)."""
+    real = {"auc": {"a": 0.749862, "b": 0.786723, "diff": 0.036861, "diff_pp": 3.686108,
+                    "ci_low": 0.003724, "ci_high": 0.073405, "includes_zero": False},
+            "pr_auc": {"a": 0.643501, "b": 0.663025, "diff": 0.019524, "diff_pp": 1.952444,
+                       "ci_low": -0.039382, "ci_high": 0.072083, "includes_zero": True},
+            "top20_capture": {"a": 0.347826, "b": 0.373913, "diff": 0.026087, "diff_pp": 2.608696,
+                              "ci_low": -0.028585, "ci_high": 0.087304, "includes_zero": True},
+            "late_caught_diff": 3, "late_caught": {"a": 40, "b": 43}}
+    assert ME.b_vs_a_table(real, ME.RELIABLE)["Reading"].tolist() == [
+        ME.RELIABLE, ME.NOT_RELIABLE, ME.NOT_RELIABLE]
+    assert ME.test_practical_line(real, 320, 115) == (
+        "In practice: Model B finds 3 more late invoices than Model A in its riskiest 20% on the "
+        "same 320 invoices (43 against 40 of 115 late). This difference is not statistically "
+        "reliable.")
+    s1 = {"invoices": 12526, "top20": {"flagged": 2505.2, "late_in_top20": 1078,
+                                       "late_total": 1690, "capture": 0.6379}}
+    assert ME.test_worked_capture(s1) == (
+        "Test set: of the 1,690 invoices that turned out late, 1,078 were in the riskiest 20% of "
+        "the 12,526 invoices: 1,078 ÷ 1,690 = 63.8%.")
+    assert ME.d145_note({"fairness": {"model_b": {"groups": {"c": {"ALL": {"flag_rate": 0.0844}}}}}},
+                        {"model_b": {"actual_late_rate": 0.4498}}) == (
+        "Model B's 'Likely late' line was set on validation data where 45% of invoices were late, "
+        "so on the test set it flags only 8.4%. It was not moved after seeing test results.")
+    assert ME.d146_line({"fairness": {"stage1": {"review": ["a", "b", "c", "d", "e"]}}}) == (
+        "G3 accepted with a condition (D-146): five Stage 1 groups fail the fairness check; the "
+        "app always routes them to review, never chase.")
+
+
+def test_t028_display_rounding_is_half_up():
+    """One stored value shows one way: real Model A PR-AUC is 0.6435 in its block and 0.643501
+    in the A vs B table; both show 0.644, as in the Evaluator's report."""
+    assert ME.f3(0.6435) == "0.644" == ME.f3(0.643501)
+    assert ME.f3(0.6845) == "0.685" and ME.pct(0.2625) == "26.3%" and ME.pct(0.0844) == "8.4%"
+    assert ME.f2(8.6879) == "8.69" and ME.f3(None) == ME.NOT_DEFINED
+
+
+def test_t028_test_calibration_uses_d140_rule():
+    cal = ME.calibration_table(E["stage1"]).set_index("Probability group")
+    assert cal.loc["0.1-0.2", "Note"] == ME.CALIBRATION_LOW_TEXT        # 13.0% vs 19.0%, 200
+    assert cal.loc["0.0-0.1", "Note"] == "" and cal.loc["0.7-0.8", "Note"] == ""
+    assert ME.calibration_line(E["stage1"]) == (
+        "Does a 70% estimate mean about 70% late? In the 0.7-0.8 group (40 invoices), the "
+        "average estimate is 75.0% and 70.0% turned out late.")
+    assert ME.calibration_table(E["model_b"])["Note"].tolist() == [ME.CALIBRATION_LOW_TEXT]
+
+
+def test_t028_test_fairness_tables():
+    f = ME.fairness_table(E["fairness"]["stage1"]).set_index("Group")
+    assert f.loc["CA02", "Status"] == "REVIEW" and f.loc["none", "Status"] == "REVIEW"
+    assert f.loc["none", "Sample"] == ME.SMALL_SAMPLE                 # 12 invoices
+    assert f.loc["CA02", "Why"] == ("Both conditions hold: false alarms 6.50 times the overall "
+                                    "rate (limit 1.25); flagged at 1.90 times its own late rate "
+                                    "(limit 1.25).")
+    fb = ME.fairness_table(E["fairness"]["model_b"]).set_index("Group")
+    assert fb.loc["406", "Status"] == "OK" and fb.loc["406", "Why"].startswith("Only one condition")
+    assert ME.fairness_heading("Stage 1 logistic regression", E["fairness"]["stage1"],
+                               ME.TEST_LABEL) == (
+        "**Stage 1 logistic regression** (Test set (unseen invoices, real outcomes); flag rule: "
+        "score >= saved validation high cut-off 0.2034)")
+
+
+def test_t028_page_with_test_file(test_file):
+    at = evidence_page()
+    assert not at.exception
+    t = page_text(at)
+    for s in ["done: real outcomes, scored once (Nov 29)", ME.OPEN_FORECAST, ME.TEST_LABEL,
+              ME.VALIDATION_LABEL, ME.TEST_BANNER, ME.DISCLOSURE,
+              ME.test_worked_capture(E["stage1"]), *ME.test_cutoff_worked(E["model_b"]),
+              ME.test_practical_line(E["b_vs_a"], 200, 80), ME.ceiling_line(E),
+              ME.d145_note(E, M), ME.d146_line(E), ME.calibration_line(E["stage1"]),
+              ME.CALIBRATION_LOW_TEXT, ME.xgb_test_line(E), ME.choice_line(M), ME.TEST_STATUS,
+              "64.0% (96 of 150)", "1,002 (150 late)", "0.835", "0.812", "no cut-off",
+              "statistically reliable", "not statistically reliable", "1,000 resamples",
+              "stage1_logistic; bundle_sha256: stag-sha", "fixture IBM test invoices (200; 80 late)",
+              "fixture limitation model_b_logistic", "0.141"]:
+        assert s in t, s
+    assert ME.TEST_WAITING not in t and not at.json
+    # the first results table on the page is the Stage 1 test table
+    first = at.dataframe[0].value
+    first = getattr(first, "data", first)
+    assert list(first.columns)[1] == ME.TEST_LABEL and first.iloc[0, 1] == "0.835"
+
+
+def test_t028_captions_in_view_with_test_file(test_file):
+    vis = _visible(evidence_page())
+    caps = [i for i, (_, v) in enumerate(vis) if C.STAGE2_SYNTHETIC in v]
+
+    def first(pred):
+        return next(i for i, (t, v) in enumerate(vis) if pred(t, v))
+
+    b_block = first(lambda t, v: v == f"**{ME.STAGES['model_b']}**")
+    a_block = first(lambda t, v: v == f"**{ME.STAGES['model_a']}**")
+    bva_head = first(lambda t, v: v == "Does Stage 2 add value?")
+    cal_head = first(lambda t, v: v.startswith("Calibration"))
+    cal_b = first(lambda t, v: v.startswith(f"**{ME.STAGES['model_b']}** (Test set"))
+    cal_a = first(lambda t, v: v.startswith(f"**{ME.STAGES['model_a']}** (Test set"))
+    fair_b = first(lambda t, v: v.startswith(f"**{ME.FAIRNESS_TABLES['model_b']}** (Test set"))
+    fair_a = first(lambda t, v: v.startswith(f"**{ME.FAIRNESS_TABLES['model_a']}** (Test set"))
+    for block in (b_block, cal_b, fair_b):
+        assert block - 1 in caps, vis[block]
+    for block in (a_block, cal_a, fair_a):
+        assert vis[block - 1][1] == ME.MODEL_A_CAPTION, vis[block - 1]
+    assert any(bva_head < c < cal_head for c in caps)
+    texts_vis = [v for _, v in vis]
+    assert ME.d146_line(E) in texts_vis and ME.d145_note(E, M) in texts_vis
+
+
+def test_t028_page_test_file_without_validation_file(test_file, tmp_path, monkeypatch):
+    d = FX.write_fixture_dir(tmp_path / "nometrics")
+    (d / "metrics.json").unlink()
+    monkeypatch.setenv("APP_DATA_DIR", str(d))
+    at = evidence_page()
+    assert not at.exception
+    t = page_text(at)
+    assert "only test-set figures are shown" in t and ME.test_worked_capture(E["stage1"]) in t
