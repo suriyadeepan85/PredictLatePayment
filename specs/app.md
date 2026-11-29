@@ -1,166 +1,189 @@
-# Component Spec: Streamlit App and Outreach Draft
+# Component Spec: Streamlit App, Scoring and Outreach Draft
 
-**Version:** 0.3 · **Date:** November 28, 2026 · **Owner:** Suriyadeepan Narayanasamy · **Builder role:** LLM Engineer (app, for now)
-**Status:** PROPOSED. Nothing here changes an approved decision. Coordinator settlements are cited "coordinator, Nov 28, T-002" or "coordinator, Nov 28, T-005"; items left for the owner are in section 10.
+**Version:** 0.4 · **Date:** November 28, 2026 · **Owner:** Suriyadeepan Narayanasamy · **Builders (D-122):** ML Engineer (scoring, precompute, notebook outputs), App Engineer (screens, state, AppTest), LLM Engineer (drafts)
+**Status:** Owner decisions D-117 to D-125 APPROVED; this text PROPOSED until the owner check. Coordinator settlements are cited "coordinator, Nov 28, T-00x"; spec-author proposals are marked "(T-007 proposal)" and listed in section 10.
 
 ## 1. Objective and scope
-A hosted app that judges open on their own (D-082). It shows which invoices are likely to be paid late, why, how much cash is at risk, and what a collector would do next. Due November 30, 2026; build budget 8 hours or less. The estimate below is 9.0 hours, so the list carries a cut line (coordinator, Nov 28, T-005, M3).
+A hosted app that judges open on their own (D-082), for a billing manager and a technical reviewer (business req. 1). It shows which invoices are likely to be paid late, why, the estimated late-payment exposure (D-118), what a collector would consider next, how notes change the picture (D-117), and whether the models work. Due November 30, 2026. Build order (D-121): Stage 1 (ML then App), model evidence page, Stage 2 side by side, reminder drafts. Each step works end to end before the next starts.
 
-Must list, in D-052 build order (model and core screens, then notes and Stage 2, then outreach). Each step works end to end before the next starts. Everything above the cut line is the minimum hosted-able Stage 1 demo.
-
-| # | Must item | Source | Hours |
+| # | Step (owner) | Content | Hours |
 |---|---|---|---|
-| 1 | Synthetic fixtures for both datasets and tiny fixture bundles (4.10); `src/model/predict.py`; `app/precompute.py` Stage 1 part: loading split from transforms, masked labels, Stage 1 scores and reasons, Stage 1 cut-offs, fairness copy and checks, allow-lists; tests A2, A7, A13, A14 | D-052, P2, P3 | 2.25 |
-| 2 | Shell: password, session caps, sidebar with demo clock (the D-030 "control panel"), start-here walkthrough | D-030, D-082 | 1.0 |
-| 3 | Risk dashboard with adjustable bands and live estimated cash at risk; invoice detail with plain-word reasons; "review" vs "chase" | D-030, D-085, D-102, D-105 | 1.5 |
-| 4 | Model evidence page | D-030, D-071 | 0.5 |
-| 5 | Owner-machine precompute run (Stage 1 files) with the checklist in 4.9, smoke run on real files; builder available during the run | P2 | 1.0 |
-| | **Cut line: minimum hosted-able Stage 1 demo** (start-here, demo clock, dashboard with bands, invoice detail with reasons, review/chase, evidence page) | | **6.25** |
-| 6 | Stage 2: precompute Stage 2 part (population, pinned-notes check, N6 and pattern checks, notes cut-off, Stage 2 cut-offs); re-check screen (precomputed lookup) with the what-if curve; tests A4 to A6 | D-050, D-051, D-103, D-104 | 1.5 |
-| 7 | Outreach draft from a fixed template, human approval, log, cap | D-030, D-031, Q-003 | 0.75 |
-| 8 | Owner-machine precompute re-run with Stage 2 files (4.9) | P2 | 0.5 |
-| | **Total** (tests are written inside each step) | | **9.0** |
+| 1a | Stage 1 scoring (ML) | Fixtures and fixture bundles (4.10); `src/model/predict.py` `score` and logistic reasons; `app/reason_words.yaml`; `app/precompute.py` Stage 1 part (masked feature rows, cut-offs, fairness copy and checks, allow-lists, manifest); notebook 06 re-run writes logistic fairness; tests A2, A7, A13, A14 | 3.0 |
+| 1b | Stage 1 screens (App, from fixtures in parallel with 1a) | Shell, password, sidebar, demo clock with lower limit, start here; dashboard (exposure, labels, sort, sliders, summary); invoice detail with reasons; actions; capacity box; tests A1, A3, A10 to A12, A18 | 3.25 |
+| 1c | Owner-machine run 1 (ML, App on call) | Checklist 4.9, Stage 1 files; smoke run on real files | 0.75 |
+| 2a | Evidence inputs (ML) | Notebooks 06 and 07 write `models/validation_metrics.json` (2.2): counts, precision and recall at the high cut-off, calibration groups, Model A vs B bootstrap, XGBoost comparison, integrity fields; notebook 07 writes the Model A fairness file | 2.0 |
+| 2b | Evidence page (App) | Section 3.8; test A16 | 1.5 |
+| 3a | Stage 2 scoring (ML) | Stage 2 precompute (population, Model A feature rows, pinned-notes check, N6 and pattern check); `score` for Model A and Model B with live notes; tests A4 to A6, A17 | 1.5 |
+| 3b | Stage 2 screen (App) | Section 3.6 side by side, queue, what-if; test A15 | 1.5 |
+| 3c | Owner-machine run 2 (ML) | Checklist 4.9 with Stage 2 and metrics files | 0.5 |
+| 4 | Drafts (LLM; button by App) | Section 3.7; tests A8, A9 | 0.75 |
+| | **Total effort** (tests written inside each step) | ML 7.75, App 6.25, LLM 0.75 | **14.75** |
 
-| Priority | Item | Source |
-|---|---|---|
-| Could | Bedrock prompt file and LLM output schema check (only after Q-003 is answered); alerts | D-030, Q-003; coordinator, Nov 28, T-002 |
-| Later | Business impact page and IBM setup page: deferred per D-052; a short spec follows after outreach and goes to the owner | D-030, D-052 |
-
-Cut from v0.1 (coordinator, Nov 28, T-002): live Stage 2 re-score, "Regenerate" for drafts, business-unit filter, "+1/+7" on the Stage 2 clock.
-Out of scope: retraining, sending any message, AWS resources and uptime (`specs/infrastructure.md`, which carries D-082's "uptime through the judging window"), computing any metric in the app (the Evaluator does that).
+Elapsed time with the three roles in parallel is about 8.5 to 9.5 hours (ML path 1a, 1c, 2a, 3a, 3c = 7.75 h, plus integration of 3b and drafts after run 2). This is over the 8-hour budget of v0.3 (section 10).
+**Drop list, in order** (first two owner-approved, D-121; the rest are T-007 proposals for the owner): (1) capacity box, A18 (0.25 h); (2) calibration table (0.5 h across ML and App); (3) drafts, step 4 (0.75 h); (4) Model A vs B bootstrap interval, keeping the differences labelled "reliability not tested" (0.5 h). **Minimum demo** = steps 1a to 2b.
+Left out on purpose (D-121): changing the grace period in the app (needs retraining, Q-005); "payment received" for test invoices before the Evaluator's pass. Also out: retraining, sending any message, the SageMaker endpoint and its switch (D-120), AWS resources and uptime (`specs/infrastructure.md`), computing any metric in the app (the Evaluator does that), business impact and IBM setup pages (deferred, D-052).
 
 ## 2. Inputs and dependencies
-**Model and fairness files** (from notebooks 06 and 07; not in git; each `.joblib` is a dict `{"model", "numeric", "categorical", ...}` with a `.json` card beside it). Coordinator, Nov 28, T-002 (P1) and T-005 (M2):
+**Model files** (from notebooks 06 and 07; not in git; each `.joblib` is a dict `{"model", "numeric", "categorical", ...}` with a `.json` card). Read from `MODEL_DIR` (default `models/`); the owner-machine run copies the three bundles to the build.
 
 | File | Use |
 |---|---|
-| `models/stage1_xgboost.joblib` (+ `categories`) | Stage 1 scores and reasons, run in precompute only |
-| `models/model_b_logistic.joblib` | Stage 2 scores, run in precompute only |
-| `models/stage1_fairness.json`, `models/stage2_fairness.json` | D-102 tables written by `fairness_report` in notebooks 06 and 07; copied by precompute, never recomputed (2.1) |
-| `models/model_a_logistic.json`, `models/ceiling_logistic.json`, other cards | Figures on the evidence page and in the what-if curve. Model A never scores an invoice in the app (D-071). The ceiling is never loaded or scoring (D-073); its figure is labelled "evaluation-only ceiling model" |
+| `stage1_logistic.joblib` | Stage 1 scores and reasons, live in the app (D-119, D-120) |
+| `model_a_logistic.joblib` | Stage 2 "History only", live (D-117) |
+| `model_b_logistic.joblib` | Stage 2 "History plus notes", live (D-117); the seed-42 model inside D-112's range |
+| `stage1_xgboost.json`, `ceiling_logistic.json`, other cards | Figures only: XGBoost in the evidence comparison (D-119); the ceiling is never loaded or scoring (D-073), labelled "evaluation-only ceiling model" |
 
-The app loads no model file: every score is precomputed. The status line still reads "Scoring: precomputed (packaged model)" for I4.
+Cards hold `validation` with `auc`, `pr_auc`, `top20_capture` only (averaged over folds); every other evidence figure comes from 2.2.
 
-**2.1 Fairness files** (coordinator, Nov 28, T-005, M1, M2). Each file is `{"rule", "model", "fold", "flag_share", "limits", "groups"}`; `groups` maps a group column (Stage 1: `business_code`, `hist_group`; Stage 2: `country_code`, `hist_group`) to `{value: {"invoices", "late_rate", "flag_rate", "false_alarm_rate", "miss_rate", "false_alarm_ratio", "flag_vs_own_late", "check"}}`. Values are keys as strings (country code 406 is `"406"`); each table has an `ALL` row; infinite or undefined ratios are stored as `null`. Folds: Stage 1 uses its last rolling-validation fold; Stage 2 uses fold 4, the last rolling-validation fold (inside D-111's folds 2 to 4, which govern headline figures; fold 1 is excluded as a cold start). Precompute copies both files unchanged into `fairness.json` as `{"stage1": ..., "stage2": ...}` and stops unless each has `rule == "D-102"` and `flag_share == 0.2`. It never recomputes the rule, and does not call `group_rates`, `fairness_table` or `fairness_check`.
+**2.1 Fairness files** (coordinator, Nov 28, T-005, M1, M2; extended for D-117, D-119). Written by `fairness_report` in the notebooks: `models/stage1_fairness.json` (notebook 06, re-run for `stage1_logistic`; today's file holds XGBoost), `models/stage2_fairness.json` (Model B) and `models/stage2a_fairness.json` (Model A, new, notebook 07, same function and fold). Each is `{"rule", "model", "fold", "flag_share", "limits", "groups"}`; `groups` maps a group column (Stage 1: `business_code`, `hist_group`; Stage 2: `country_code`, `hist_group`) to `{value: {"invoices", "late_rate", "flag_rate", "false_alarm_rate", "miss_rate", "false_alarm_ratio", "flag_vs_own_late", "check"}}`; values are string keys (`"406"`); each table has an `ALL` row; infinite or undefined ratios are `null`. Folds: Stage 1 its last rolling-validation fold; Stage 2 fold 4 (inside D-111's folds 2 to 4; fold 1 is a cold start). Precompute copies the three files unchanged into `fairness.json` as `{"stage1", "model_a", "model_b"}` and stops unless each has `rule == "D-102"`, `flag_share == 0.2` and `model` equal to the bundle it describes (`stage1_logistic`, `model_a_logistic`, `model_b_logistic`). It never recomputes the rule and does not call `group_rates`, `fairness_table` or `fairness_check`.
 
-**Pinned notes for Stage 2** (R4). The saved Model B was trained in `notebooks/build_stage2_notebook.py` on notes from `build(0.7)`: `generate_notes(b, seed=42, late_noted_share=0.3)` (70% of disputes noted by the Stage 2 day, A-008, D-104), masked with `mask_notes(raw, contacts, load_rules("config/masking.yaml"))`, read with `extract(masked)` (rules-based reader, per its card), turned into features with `aggregate(masked, signals, b)`, trained on Stage 2 training invoices known by `CUT_B`. Notebook 05 writes `data/generated/notes_masked.csv` with `generate_notes(b, seed=42)` and the same masking rules. The precompute reads that file and first proves it is the pinned set: it regenerates the pinned notes in memory (never written to disk), masks them, and stops unless the result equals `notes_masked.csv` row for row. It then reads with `extract(masked, reader="rules")` and stops unless those signals equal the default reader's.
+**2.2 Validation metrics file** (ML Engineer; T-007 proposal for name and shape). Notebooks 06 and 07 write `models/validation_metrics.json`: for each of `stage1`, `stage1_xgboost`, `model_a`, `model_b`: `fold`, `invoices`, `late`, `auc`, `pr_auc`, `high_cutoff`, `precision_high`, `recall_high`, `top20` (`flagged`, `late_in_top20`, `late_total`, `capture`), `mean_predicted`, `actual_late_rate`, `calibration` (list of `{"group", "invoices", "mean_predicted", "actual_rate"}`), `card_validation` (the card's averaged figures). `b_vs_a`: for `auc`, `pr_auc`, `top20_capture`: `a`, `b`, `diff`, `diff_pp`, `ci_low`, `ci_high` (95% bootstrap on the same fold-4 IBM-set invoices, fixed seed, `resamples`), plus `late_caught_diff` (late invoices in the top 20%, B minus A, the practical-significance line). `integrity` per stage: `evaluation_period`, `data_cutoff`, `outcome_definition`, `model_version` (model name and card `data_sha256`), `population`, `method`, `limitations` (list). Stage 1 counts are the last fold (4,420 invoices, 676 late, D-126). Precompute copies it to `metrics.json` and stops if a required key is missing. Test-set figures come only from the Evaluator's `reports/evaluation/metrics.json` (O4).
 
-**App data files** (written by `app/precompute.py` where the raw data and models exist; the app reads them from `APP_DATA_DIR`, default `app/data/`, git-ignored; the app itself needs no raw data). Coordinator, Nov 28, T-002 (P2). Every file has a column allow-list; precompute fails if any other column is present, and always fails on `name_customer`, `clear_date`, `days_late`, `late`, any settled or payment date, `disputed` or the set label (R6):
+**Pinned notes for Stage 2** (R4, D-125). Model B was trained in `notebooks/build_stage2_notebook.py` on notes from `generate_notes(b, seed=42, late_noted_share=0.3)` (70% of disputes noted by the Stage 2 day, A-008, D-104), masked with `mask_notes(raw, contacts, load_rules("config/masking.yaml"))`, read with `extract(masked)` (rules reader), featured with `aggregate(masked, signals, b)`. The masked file is committed as `data/synthetic/notes_masked.csv` (D-125); the raw notes stay local. Precompute proves it is the pinned set: it regenerates the seed-42 notes in memory (never written), masks them, and stops unless the result equals the committed file row for row; it stops unless `extract(masked, reader="rules")` equals the default reader's signals; it runs the N6 and pattern checks (4.7); it records the file's SHA-256 in `manifest.json`.
+
+**App data files** (written by `app/precompute.py` on the owner's machine; read from `APP_DATA_DIR`, default `app/data/`, git-ignored; the app needs no raw data). Precompute only prepares inputs that need raw data (D-120); it writes no scores. Every file has a column allow-list; precompute fails on any other column, and always on `name_customer`, `clear_date`, `days_late`, `late`, any settled or payment date, `disputed` or the set label (R6):
 
 | File | Allowed contents |
 |---|---|
-| `stage1_replay.parquet` | Dataset A replay (open) invoices, 9,654 rows: masked label, invoice ID, amount, posting and due dates, business unit, history group, invoice count, score, top 3 reasons as text |
-| `stage2_demo.parquet` | The 320 IBM test invoices in the D-103 population (scores only, no outcomes): masked label, invoice ID, amount, due date, Stage 2 date, country code, history group, signals S1 to S7, Model B score |
-| `stage2_notes.parquet` | Masked notes (derived from `notes_masked.csv` only) for those invoices, dated on or before each invoice's Stage 2 date |
-| `fairness.json` | Copy of the two T-004 fairness files (2.1): D-102 result per stage and group at the top 20% flagged, with the fold string each file stores |
-| `thresholds.json` | Default cut-offs per stage from last rolling-validation fold scores (out-of-fold, D-105; P4) |
-| `whatif.json` | Hand-written: the D-112 curve points and range, Model A and ceiling figures, with their source record |
+| `stage1_rows.parquet` | Replay (open) invoices of the invoice set: masked label, invoice ID, posting date, due date, amount, currency, business unit, history group, invoice count, and the Stage 1 bundle's input columns computed as of each posting date |
+| `stage2_rows.parquet` | IBM-set invoices in the D-103 population (unpaid on their Stage 2 date; no outcomes): masked label, invoice ID, amount, invoice date, due date, Stage 2 date, country code, history group, and Model A's input columns (no note signals, no Disputed flag) |
+| `fairness.json` | Copy of the three fairness files (2.1) |
+| `metrics.json` | Copy of `validation_metrics.json` (2.2) |
+| `thresholds.json` | Default cut-offs for `stage1`, `model_a`, `model_b` from last-fold scores (D-105, m5; Stage 1 today high ≥ 0.141, medium ≥ 0.059, D-126), with the fold; `cad_to_usd: 0.75` (coordinator, Nov 28, T-007: approximate 2019 to 2020 average; owner assumption) |
+| `whatif.json` | Hand-written: D-112 curve points and range, Model A and ceiling figures, with source record |
+| `manifest.json` | SHA-256 of `notes_masked.csv` and the three bundles; precompute date; first replay posting date |
 
-Masked labels ("Customer 0001") are keyed on the customer number, made once in precompute and shared by both stages (Dataset A has several name spellings per number, D-044). IBM customers get masked labels the same way (contract 11).
+Masked labels ("Customer 0001") are keyed on the customer number, made once in precompute and shared by both sets (D-044, contract 11). Names: "the invoice set" (Kaggle, Stage 1) and "the IBM set" (Stage 2) (D-117).
 
 ## 3. Screens
-The sidebar always shows the Stage 1 and Stage 2 demo dates, a status line ("Scoring: precomputed"; "Drafts: template", I4) and drafts left this session. The sidebar and demo clock are the D-030 control panel (R9).
+**Sidebar (business req. 3; D-030 control panel, R9):** "Late Payment Risk"; the two demo dates (3.2); status lines "Scoring: live, in-app model" and "Drafts: template" (I4); drafts left this session; navigation: Start here, Dashboard, Invoice detail, Stage 2 re-check, Model evidence. **Source tags** used throughout: "Actual (public data)", "Synthetic", "What-if (hypothetical)". Every customer is a masked label.
 
-### 3.1 Start here
-Shown first after the password. Five steps, each with a "Go" button that opens its screen: (1) what the app predicts (late = paid more than 3 days after due); (2) set the demo date; (3) the dashboard and bands; (4) open one invoice and read why; (5) the 10-day re-check and the draft. Until steps 6 and 7 are built, step 5 is hidden. One line: "All data is public or synthetic; customer names are masked."
+### 3.1 Start here (business req. 4)
+Shown first after the password. Short sections: what is predicted (whether an invoice will be paid late); the late definition ("more than 3 days after the due date"; fixed in this app, D-121); when predictions are made (Stage 1 on the posting date; Stage 2 ten days before due, using notes up to then); Stage 1 vs Stage 2 ("the invoice set" vs "the IBM set", different invoices); how to read a probability ("an estimate, not a guarantee"); the actions chase / review / monitor (3.5); how to read the evidence (validation vs test, 3.8); the source tags. Five steps with "Go" buttons: (1) set the demo date; (2) the dashboard and labels; (3) open one invoice and read why; (4) the Stage 2 re-check; (5) the model evidence. A step whose screen is not built is hidden. Line: "All data is public or synthetic; customer names are masked."
 
 ### 3.2 Demo clock (per session, D-082; P6)
-Two dates in `st.session_state`, so judges never affect each other. Stage 1 date (Dataset A years): pick a date, "+1 day", "+7 days", "Reset"; default is the replay set's first posting date. Stage 1 views show invoices posted on or before it. Stage 2 date (IBM years): a plain date picker; default is the earliest Stage 2 date in `stage2_demo.parquet`.
+Two dates in `st.session_state`, so judges never affect each other. Stage 1 date: date picker, "+1 day", "+7 days", "Reset"; default and lower limit are the first replay posting date from `manifest.json` (training-period dates never selectable; a move below it is blocked). Stage 1 views show invoices posted on or before it; "days until due / overdue" counts from it. Stage 2 assessment date: a plain picker; default the earliest Stage 2 date in `stage2_rows.parquet`.
 
-### 3.3 Risk dashboard (Stage 1)
-Shown: count and amount per band (high, medium, low), total "estimated cash at risk" (probability × amount, D-085; probabilities run low against actual, D-100), and a table sorted by score: masked customer, invoice ID, amount, due date, probability, band, action.
-Actions: two sliders for the medium and high cut-offs, defaulting to `thresholds.json` (D-105: high = riskiest 20%, medium = next 30%); "Reset to defaults"; filter by band or action; click a row for the detail. Totals update live. High must stay above medium; the app blocks a crossing move. When the high cut-off is not the default, a caption reads "Fairness checked at 20% flagged" (m4).
+### 3.3 Risk dashboard (Stage 1; D-118, business req. 5)
+Probabilities come from `score("stage1", rows)`, cached per session; sliders never rescore (business req. 5B). Exposure = amount (USD) × probability; CAD amounts × 0.75 with a "CAD converted" tag; the rate is shown on screen.
+**Summary:** count and total value per band; total outstanding value; total "estimated late-payment exposure" with the line "Exposure = amount (USD) × probability of late payment; an expected amount, not a loss"; number needing follow-up (the high band). Total value is never called "at risk".
+**Cut-offs:** sliders for medium and high, defaults from `thresholds.json`, current values shown, "Reset to defaults"; high must stay above medium (a crossing move is blocked). Line under the sliders: "Likely late: N invoices, X% of total exposure". Off default, caption "Fairness checked at 20% flagged" (m4). Bands apply to the dashboard and the detail alike.
+**Table** (columns in order): masked customer, invoice ID, posting date, due date, days until due / overdue, amount (USD, "CAD converted" tag), probability, "Exposure (amount × probability)", label ("Likely late" / "Watch" / "Likely on time"), action, dispute status ("not available" for the invoice set). Sorted by band (high first), then exposure. Filter by label or action; click a row for the detail.
+**Capacity box** (business req. 5D; drop 1): "We can follow up on N invoices today" (number input, default 10) highlights the first N rows of the sorted table.
 
-### 3.4 Invoice detail
-Shown: masked customer, invoice ID, amount, posting and due dates, probability, band, action, history group, invoice count, and the top 3 reasons in plain words (for example "Paid late on 4 of the last 5 invoices"). Reasons are the top 3 positive XGBoost `pred_contribs` (TreeSHAP, consistent with D-020), mapped through `app/reason_words.yaml`, which turns a feature and its value into a sentence. Computed in precompute; `shap` is not needed.
-Actions: "Draft reminder" (high-band "chase" only, 3.7), "Back to dashboard".
+### 3.4 Invoice detail (business req. 6)
+Invoice: masked customer, invoice ID, amount (USD with tag), posting and due dates, status "Open; outcome not yet known", payment history (history group, invoice count). Assessment: probability, label, action with its meaning, model ("Stage 1, logistic regression"), assessed as of the posting date, scored at the current time. Reasons: 3 to 5 positive contributions of the logistic model (coefficient × transformed value, largest first; fewer if fewer are positive, with "No other factor raised this estimate"), mapped to words by `app/reason_words.yaml` and shown under "Payment history" and "This invoice" (e.g. "Paid late on 4 of the last 5 invoices"). Operational context: "No notes or dispute data for the invoice set". Actions: "Draft reminder" (3.7), "Back to dashboard".
 
-### 3.5 Action label (D-102; P5, R2)
-Only high-band invoices get an action. A high-band invoice whose group has `check == "REVIEW"` in `fairness.json` shows "review: check before acting" with the reason ("this business unit is flagged far more often than it pays late"); other high-band invoices show "chase". Medium and low show no action label. Groups: business unit and history group (Stage 1); country code and history group (Stage 2). Groups are looked up as `str(value)`; `ALL` rows are skipped; a value missing from the table shows "review" with the reason "this group could not be checked for fairness" (coordinator, Nov 28: unchecked is not the same as passing). The result was computed at 20% flagged and is applied to whatever is in the high band (R12). The app reads only `check`; it does not recompute the rule.
+### 3.5 Action label (D-102; P5, R2; business req. 5C)
+High band: "chase" ("Consider a proactive payment reminder or customer follow-up"), or "review: check before acting" ("Investigate the invoice before deciding on a collection action") when its group has `check == "REVIEW"` in `fairness.json`, with the reason ("this business unit is flagged far more often than it pays late"). Medium and low: "monitor" ("No immediate intervention is required"). Groups: business unit and history group (Stage 1); country code and history group (Stage 2, using the table of the model that made the score). Look up `str(value)`; skip `ALL`; a missing value shows "review" with "this group could not be checked for fairness" (unchecked is not passing). The group result was computed at 20% flagged and applies to whatever is in the high band (R12). The app reads only `check`.
 
-### 3.6 Stage 2 re-check from notes (D-051, D-103; R3)
-A lookup, no live scoring. Lists only invoices in `stage2_demo.parquet` (unpaid on their Stage 2 date) whose Stage 2 date is on or before the Stage 2 demo date. Pick one to see: the masked notes dated on or before its Stage 2 date, the signals S1 to S7, the Model B score, its band from the Stage 2 defaults and its action (3.5). Banner: "Synthetic notes anchored to real dispute events" (contract 6, rule 8).
-What-if panel, drawn from `whatif.json`: Model B 0.78 at 0% of disputes logged by day −10 to 0.85 at 100%, with the 5-generation range; flat lines for Model A 0.79 and the "evaluation-only ceiling model" 0.87 (figures, not scores, D-071, D-073); the default 70% marked (A-008). Label, verbatim: "Upper bound: the value of knowing early that a dispute was logged, read by a near-perfect rules-based reader. Validation on the training period." (D-104, D-111). No single "gain from notes" number. Switch-over (R11): if `reports/evaluation/metrics.json` holds a Stage 2 curve, show that instead, labelled as the test set.
+### 3.6 Stage 2 re-check (D-117, D-103; business req. 7)
+Banner explains the two stages and: "Both scores are for the same IBM-set invoice, never the invoice set."
+**Queue:** invoices in `stage2_rows.parquet` whose Stage 2 date is on or before the Stage 2 demo date: masked customer, invoice ID, due date, Stage 2 date, History-only probability, status ("Re-check due; unpaid on its Stage 2 date").
+**Side by side** for the picked invoice, from `score("model_a", row)` and `score("model_b", row, notes)`: rows probability, label, action, exposure; columns "History only" (assessed as of the invoice date) and "History plus notes" (assessed on the Stage 2 date). Bands use each model's default cut-offs (no sliders). Wrong-way note: "For some invoices the notes move the score the wrong way; judge the method on the Model evidence page, not on one invoice." What changed: the signals that are yes and Model B's note contributions from `reasons`; no other cause is claimed.
+**Notes timeline:** masked notes dated on or before the Stage 2 date, each labelled "Synthetic note, anchored to a real dispute event" (contract 6, rule 8).
+**Signals:** open dispute, missing PO, promise to pay, escalation (and the other S1 to S7 signals in `specs/note_features.md`) as yes / no / "not available" when the invoice has no notes; display only, the model input is unchanged (missing is never "no").
+**What-if panel** from `whatif.json`, tagged "What-if (hypothetical)": Model B 0.78 at 0% of disputes logged by the Stage 2 day to 0.85 at 100%, with the 5-generation range; flat lines for Model A 0.79 and the "evaluation-only ceiling model" 0.87 (figures, not scores, D-073); 70% marked (A-008). Label, verbatim: "Upper bound: the value of knowing early that a dispute was logged, read by a near-perfect rules-based reader. Validation on the training period." (D-104, D-111). No single "gain from notes" number. Switch-over (R11): if `reports/evaluation/metrics.json` holds a Stage 2 curve, show it instead, labelled as the test set.
 
-### 3.7 Outreach draft (D-031, Q-003)
-Template only: `app/prompts/outreach_template.txt` fills in masked customer, invoice ID, amount and due date. Offered only for high-band "chase" invoices (Stage 1 or Stage 2); "review" invoices show the reason instead.
-Shown: the draft in an editable box and "Nothing is sent. A person approves every message."
-Actions: "Approve" (logs), "Discard" (logs). Every generated draft counts toward the cap of 5 per session (I8) and is logged; after that the button is disabled with a message.
+### 3.7 Outreach draft (D-031, Q-003; business req. 6)
+From `draft(invoice)` only. Template `app/prompts/outreach_template.txt` fills masked customer, invoice ID, amount and due date. Offered for high-band "chase" invoices: Stage 1, and Stage 2 by the "History plus notes" action (T-007 proposal). Never while the open-dispute signal is yes (button replaced by "Open dispute: no reminder"); a warning when escalation is yes; Stage 1 shows "Dispute status not available for the invoice set; check before approving". Shown in an editable box with "Draft only. Nothing is sent. A person approves every message." Actions "Approve", "Discard" (both logged). Cap 5 per session (I8); then the button is disabled with a message.
 
-### 3.8 Model evidence (O4)
-Shown per stage: AUC, PR-AUC, top-20% capture, mean predicted vs actual late rate, the D-102 fairness table from `fairness.json` (not the model cards, R5) with the fold string stored in it, and the what-if curve. Model A and ceiling appear here as figures only.
-Until `reports/evaluation/metrics.json` (written by the Evaluator) exists: figures come from the cards' `validation` fields under "Validation on the training period" (Stage 1 per D-100; Stage 2 folds 2 to 4 per D-112; the app's Model B is the seed-42 model inside D-112's range). After: test-set metrics with real outcomes only, from that file. Replay invoices are never in any metric (contract 9, 10).
+### 3.8 Model evidence (business req. 8; D-120)
+Every number is read from `metrics.json`, `fairness.json` or the cards; the app computes none. Each metric has a plain-language line beside it.
+**Progression:** Training (done), Validation (done, "Validation on the training period"), Test set ("waiting for the Evaluator" until `reports/evaluation/metrics.json` exists; then its figures with real outcomes), Open invoices ("forecast only, no accuracy claim"; replay invoices are never in any metric).
+**Stage 1 and Stage 2 side by side** (Stage 1 logistic; Stage 2 Model B, with Model A beside it): AUC, PR-AUC, precision and recall at the high cut-off, top-20% capture as a worked calculation with real counts ("Of the 676 invoices that turned out late on the last fold, 451 were in the riskiest 20%: 451 ÷ 676 = 66.7%"), predicted vs actual late rate, invoices evaluated, fold string; the card's fold-averaged figure beside it. Plain lines say what is measured: capture is "share of all late invoices found by checking the riskiest 20%"; precision is "of the invoices labelled Likely late, the share actually late"; never "X% of chased invoices will be late" for capture.
+**Does Stage 2 add value:** only Model A vs Model B on the same IBM-set invoices: values, absolute and percentage-point differences, bootstrap interval, "not statistically reliable" when the interval includes zero, and the practical line from `late_caught_diff`. Disclosure: "Stage 1 (the invoice set) and Stage 2 (the IBM set) are different invoices; their figures are not compared directly."
+**Calibration** (drop 2): table of probability groups, predicted vs actual rate and invoice count, with the line on whether a 70% estimate means about 70% late.
+**Fairness** (all three tables): group, invoice count, false-alarm ratio, flag rate vs own late rate, comparison with `ALL`, status OK / REVIEW, why flagged (the two D-102 conditions with the stored ratios), "small sample" when under 30 invoices (coordinator, Nov 28, T-007), fold string.
+**Evaluation integrity** per stage from `integrity`, plus test-set status.
+**XGBoost vs logistic:** both from `metrics.json` with the reason (D-119: logistic catches slightly more late invoices in the riskiest 20%, 63.4% vs 62.8% averaged; one probability per invoice).
 
 ## 4. Technical requirements
-1. Streamlit (`streamlit>=1.28`, pinned in `requirements.txt`), Python 3, one process. Runs locally with `streamlit run app/streamlit_app.py` and in the hosted container unchanged.
-2. Layout: `app/streamlit_app.py` (entry, auth, navigation), `app/screens/`, `app/state.py` (both demo dates, cut-offs, draft count, wrong-password count), `app/outreach.py`, `app/precompute.py`, `app/reason_words.yaml`, `app/prompts/outreach_template.txt`, `app/data/` and `logs/` (both git-ignored).
-3. Templates are text files under version control (llm_engineer rule 5); no prompt text inside Python.
-4. Password from `APP_PASSWORD`; none in the repo. Lockout after 5 wrong tries in a session (I8). Caps and lockout are per session, so a reload resets them: accepted for the demo (R16).
-5. `.streamlit/config.toml` sets `client.showErrorDetails = false`. Data loaded once with `st.cache_resource` from `APP_DATA_DIR` (default `app/data/`).
-6. No names shown (D-017, contract 11): the app reads only masked labels; precompute drops `name_customer` and fails if it reaches an output.
-7. Notes safety (R7): precompute reads notes only from a path ending `notes_masked.csv`, refuses any path containing `notes_raw`, re-runs the N6 check (`leftover_pii` with the regenerated contacts) plus a pattern check for emails and phone numbers on `stage2_notes.parquet`, and stops if anything is found.
-8. Draft log: one JSON line per draft to `logs/outreach_drafts.jsonl` (time, session ID, invoice ID, masked label, "template", action). No names, no note text. The log is lost on container restart: accepted for the demo (R17).
-9. Owner-machine checklist (each precompute run): models, fairness files and raw files present; `load_a`/`load_b` run with `check_sha=True` and pass; notebook 05 output present (Stage 2 run); precompute runs with no stop (fairness rule and flag share, allow-lists; Stage 2 run adds pinned-notes match and N6); report the replay high-band share for G3; copy `app/data/` to the build.
-10. Precompute structure (coordinator, Nov 28, T-005, M4): `load_inputs(paths)` is the only function that touches disk; it calls `load_a(path, check_sha=True)` and `load_b(path, check_sha=True)` (`_check_sha` enforces SHA-256), reads the bundles, the two fairness files and `notes_masked.csv`. `build(frames, bundles, fairness, notes) -> dict[str, DataFrame | dict]` and its helpers are pure transforms with all checks; `write(files, out_dir)` writes them. Tests call `build` directly with fixture frames, so no SHA check runs in tests. Fixture bundles are tiny models trained on synthetic rows inside a pytest fixture, in the same `{"model", "numeric", "categorical", ...}` shape (A7 fixes their size or coefficients so expected scores can be worked out by hand); fixture fairness files are small dicts in the same shape as 2.1. AppTest (A11) sets `APP_DATA_DIR` to a fixture folder written by `build` and `write`.
+1. Streamlit (`streamlit>=1.28`, pinned), Python 3, one process; `streamlit run app/streamlit_app.py` locally and in the hosted container unchanged.
+2. Layout: `app/streamlit_app.py`, `app/screens/`, `app/state.py` (dates, cut-offs, capacity, draft count, wrong-password count) (App); `src/model/predict.py`, `app/precompute.py`, `app/reason_words.yaml` (ML); `app/outreach.py`, `app/prompts/` (LLM); `app/data/`, `logs/` git-ignored. Handover rule (D-122): screens get scores, reasons, signals and notes only from `score(...)` and drafts only from `draft(...)`; nobody edits another role's files.
+3. Templates are text files under version control; no prompt text in Python.
+4. Password from `APP_PASSWORD`; none in the repo. Lockout after 5 wrong tries per session (I8); a reload resets caps (R16, accepted).
+5. `.streamlit/config.toml` sets `client.showErrorDetails = false`. Data and bundles loaded once with `st.cache_resource`.
+6. No names (D-017, contract 11): only masked labels reach the app; precompute drops `name_customer` and fails if it reaches an output.
+7. Notes safety (R7, D-125): notes are read only from a path ending `notes_masked.csv`; any path containing `notes_raw` is refused, both in precompute and in `predict.load_notes`. Precompute runs the N6 check (`leftover_pii` with the regenerated contacts) and a pattern check for emails and phone numbers, and stops if anything is found. At start-up the app refuses a notes file whose SHA-256 differs from `manifest.json`.
+8. Draft log: one JSON line per draft to `logs/outreach_drafts.jsonl` (time, session ID, invoice ID, masked label, "template", action); no names, no note text; lost on restart (R17, accepted).
+9. Owner-machine checklist (each run): bundles, fairness files (logistic Stage 1, Model A, Model B), `validation_metrics.json` and raw files present; `load_a`/`load_b` with `check_sha=True` pass; precompute runs with no stop (fairness rule, flag share and model names, allow-lists, metrics keys; run 2 adds pinned-notes match and N6); report the replay high-band share; copy `app/data/` and the three bundles to the build.
+10. Precompute structure (M4): `load_inputs(paths)` is the only function that touches disk (`load_a`/`load_b` with SHA-256, bundles, fairness and metrics files, notes). `build(frames, bundles, fairness, metrics, notes) -> dict` and helpers are pure, with all checks; `write(files, out_dir)` writes. Tests call `build` with fixture frames. Fixture bundles are tiny logistic models with fixed coefficients, in the real bundle shape, built in a pytest fixture; fixture fairness and metrics files are small dicts in the real shapes. AppTest sets `APP_DATA_DIR` and `MODEL_DIR` to fixture folders written by `build` and `write`.
 
 ## 5. Interface
-Existing functions, all called by precompute only: `src.model.train`: `stage1_frame`, `xgb_matrix`, `ibm_inputs`, `ibm_frame`, `stage2_population`, `known_by`, `rolling_validation` (last-fold scores for cut-offs only). `src.features.notes`: `extract`, `aggregate`. `src.data`: `load_a`, `load_b`, `generate_notes`, `load_rules`, `mask_notes`, `leftover_pii`. The D-102 functions (`group_rates`, `fairness_table`, `fairness_check`, `fairness_report`) run in notebooks 06 and 07 only.
-New (coordinator, Nov 28, T-002, P3): `src/model/predict.py` with `load_bundle(path) -> dict`, `score(bundle, df) -> ndarray`, `reasons(bundle, df, words, top=3) -> list[list[str]]`. `app/precompute.py`: `load_inputs`, `build`, `write` (4.10). `app/outreach.py`: `draft(invoice: dict) -> dict` returning `{"text", "source"}`; `log_draft(draft, action, session_id)`.
+Existing, used by precompute or `predict.py` only: `src.model.train`: `stage1_frame(a)`, `rolling_validation(train_df, n_splits=5, kinds=..., numeric=..., categorical=..., label=None)` (last-fold scores for cut-offs), `ibm_frame(b, note_features)`, `stage2_population(df)`. `src.features.notes`: `extract(notes, reader="rules", client=None, model_id=None)`, `aggregate(notes, signals, invoices)`. `src.data`: `load_a`, `load_b`, `generate_notes`, `load_rules`, `mask_notes`, `leftover_pii`. `group_rates`, `fairness_table`, `fairness_check`, `fairness_report` run in notebooks 06 and 07 only.
+New, ML Engineer, `src/model/predict.py`: `load_bundle(path) -> dict`; `load_notes(path, expected_sha256) -> DataFrame` (4.7 guards); `score(model, rows, notes=None) -> DataFrame` with `model` in `{"stage1", "model_a", "model_b"}`, returning `invoice_id`, `probability`, `reasons` (list of `{"group", "text"}`, groups "Payment history", "This invoice", "Notes"), and for `model_b` also `signals` (name to "yes" / "no" / "not available") and `notes` (masked notes dated on or before the Stage 2 date). For `model_b`, `score` runs `extract` and `aggregate` on the notes (cached by file hash). Today `score` calls the in-app bundle; it is the single hook for a SageMaker endpoint later, with no visible switch until one exists (D-120). `app/precompute.py`: `load_inputs`, `build`, `write`.
+New, LLM Engineer, `app/outreach.py`: `draft(invoice: dict) -> dict | None` returning `{"text", "source"}`, `None` when the open-dispute signal is yes; `log_draft(draft, action, session_id)`.
 
 ## 6. Constraints (from the approved contract)
-- Masked labels in every user-facing view; no raw names in the app or logs (contract 11).
-- Notes come from `notes_masked` only (contract 6, D-088).
+- Masked labels in every view; no raw names in the app or logs (contract 11).
+- Notes come from `notes_masked` only (contract 6, D-088, D-125).
 - Stage 2 uses only notes dated on or before the Stage 2 date, and only invoices unpaid on that date (contract 4, D-103).
 - The Disputed flag is never a model input and never in an app file (contract 10, rule 4).
 - No outcome column for any invoice in an app file; replay invoices never in any metric (contract 10, rule 6).
 - Stage 2 results are labelled as synthetic notes anchored to real dispute events (contract 6, rule 8).
 
 ## 7. Testing requirements
-All run with `pytest` on small synthetic fixtures (4.10), without raw data, notebook models, AWS or a browser.
+All run with `pytest` on small synthetic fixtures (4.10), without raw data, notebook models, AWS or a browser. Owner of each test in brackets.
 
 | Test | Pass condition |
 |---|---|
-| A1 Bands | Moving cut-offs changes band counts and cash at risk exactly; defaults match `thresholds.json`; a crossing move is blocked; the m4 caption shows only off-default |
-| A2 No names, no outcomes | `build` fails if `name_customer`, a non-masked label, an outcome column, a payment date or `disputed` reaches any app file |
-| A3 Action label | High band, `REVIEW` group: "review"; high band, `ok` group: "chase"; integer group value found via its string key; `ALL` row ignored; medium and low: no label, no draft button |
-| A4 Stage 2 cut-off | Notes dated after the Stage 2 date are absent from `stage2_notes.parquet` and do not change the score |
-| A5 Stage 2 population | Only invoices unpaid on their Stage 2 date reach `stage2_demo.parquet` (D-103) |
-| A6 Notes safety | A planted `@example.com` email or `555` number in the notes stops precompute; a `notes_raw` path is refused |
-| A7 Precompute output | On a 6-invoice fixture, `build` output equals expected values written in the test without precompute code: Stage 1 scores from a one-stump XGBoost fixture (sigmoid of its dumped leaf margin); masked labels by customer number, cut-offs and bands as literals; `fairness.json` equal to the two fixture files; a fairness file with `rule != "D-102"` or `flag_share != 0.2` stops `build`. Step 6 adds Stage 2: Model B fixture with coefficients set to fixed values, scores from the logistic formula |
-| A8 Draft content | Every draft has the right invoice ID, amount and due date and no word from a banned list (legal, threat) |
-| A9 Draft cap and log | The 6th draft in a session is refused; every draft writes one log line with no name or note text |
-| A10 Password | Wrong password shows nothing; 5 wrong tries lock the session |
-| A11 Smoke | `streamlit.testing.v1.AppTest` with `APP_DATA_DIR` on fixture files runs every screen, including each "Go" button, with no exception |
-| A12 Clock | Two sessions keep separate dates and counts; default dates are the first replay posting date and the earliest Stage 2 date |
-| A13 Zero late rate (m1) | In `tests/test_fairness.py`: a never-late group with all invoices flagged is `REVIEW` when its false-alarm ratio is above 1.25; a never-late, never-flagged group is `ok`; both ratios are `null` in `fairness_report` |
-| A14 Invoice level (m2) | In `tests/test_fairness.py`: 10 invoice rows, exactly 2 flagged by `group_rates`; `fairness_table` gives hand-computed rates, false-alarm ratios against the `ALL` row, and checks |
+| A1 Bands and exposure [App] | A CAD 1,000 invoice at probability 0.2 shows amount 750.00 USD with the tag and exposure 150.00; totals per band and total exposure equal hand sums; labels by band; sort is band then exposure; the high-band line shows count and share; moving cut-offs changes bands but not probabilities; defaults match `thresholds.json`; crossing blocked; m4 caption only off default |
+| A2 No names, no outcomes [ML] | `build` fails if `name_customer`, a non-masked label, an outcome column, a payment date, `disputed` or a column outside the allow-list reaches any app file |
+| A3 Action label [App] | High, `REVIEW` group: "review"; high, `ok`: "chase"; high, missing group: "review"; integer value found by string key; `ALL` ignored; medium and low: "monitor"; each action shows its meaning; Stage 2 uses the scoring model's table |
+| A4 Notes cut-off [ML] | A note dated after the Stage 2 date changes neither the Model B score nor the returned `notes` |
+| A5 Stage 2 population [ML] | Only invoices unpaid on their Stage 2 date reach `stage2_rows.parquet` (D-103) |
+| A6 Notes safety [ML] | A planted `@example.com` email or `555` number stops precompute; a `notes_raw` path is refused by precompute and `load_notes`; a hash mismatch is refused |
+| A7 Precompute and score [ML] | On a 6-invoice fixture with fixed coefficients: `score` equals probabilities computed in the test from the logistic formula; reasons are the positive coefficient × value terms, largest first, 3 to 5, in the right group; masked labels by customer number, cut-offs as literals; `fairness.json` equals the fixture files; a fairness file with `rule != "D-102"`, `flag_share != 0.2` or the wrong `model` stops `build`; a metrics file missing a key stops `build` |
+| A8 Draft content [LLM] | Right invoice ID, amount and due date; no word from a banned list (legal, threat) |
+| A9 Draft rules [LLM, App] | 6th draft refused; one log line per draft with no name or note text; `draft` returns `None` and no button shows when the open-dispute signal is yes |
+| A10 Password [App] | Wrong password shows nothing; 5 wrong tries lock the session |
+| A11 Smoke [App] | AppTest with fixture folders runs every screen and each "Go" button with no exception; status line reads "Scoring: live, in-app model" |
+| A12 Clock [App] | Two sessions keep separate dates and counts; defaults as in 3.2; a date before the first replay posting date cannot be set |
+| A13 Zero late rate [ML] | As v0.3 (m1), in `tests/test_fairness.py` |
+| A14 Invoice level [ML] | As v0.3 (m2), in `tests/test_fairness.py` |
+| A15 Side by side [App] | Both columns for the same invoice ID with their assessment dates; the same-invoice line and wrong-way note present; signals "not available" for an invoice with no notes; every note carries the synthetic label; upper-bound label verbatim; queue shows the History-only probability |
+| A16 Evidence from files [App] | With a fixture `metrics.json`, every figure on the page equals the file; the worked capture shows the file's counts; "not statistically reliable" appears exactly when the interval includes zero; "small sample" exactly under 30 invoices; test step reads "waiting for the Evaluator" without the Evaluator file; no screen module imports `sklearn.metrics` |
+| A17 Pinned notes [ML] | `build` stops when the fixture notes file differs by one row from its seed regeneration |
+| A18 Capacity [App] | N = 3 highlights exactly the first 3 sorted rows (dropped with the capacity box) |
 
 ## 8. Acceptance criteria
-1. A1 to A14 pass (covers live sliders and D-105 defaults).
-2. Owner machine: precompute completes the 4.9 checklist and the app runs on the replay set without errors (llm_engineer section 5).
-3. Every customer shown is masked.
-4. Every draft names the invoice, amount and due date correctly, has no threat or legal language, and is shown for approval before anything else.
-5. The what-if curve carries the upper-bound label; the evidence page labels validation figures as validation.
-6. No screen shows Model A or ceiling scores for an invoice.
+1. A1 to A18 pass (A18 only if the capacity box is built).
+2. Owner machine: precompute completes the 4.9 checklist and the app scores live on the real files without errors.
+3. Every customer shown is masked; no outcome, payment date or Disputed flag in an app file.
+4. Exposure is in USD with the CAD tag and rate shown; total value is never called "at risk".
+5. Every draft names invoice, amount and due date correctly, has no threat or legal language, is shown for approval first, and is never offered with an open dispute.
+6. The what-if curve carries the upper-bound label; validation figures are labelled as validation; test figures come only from the Evaluator.
+7. Each business acceptance question (business req. 11) is answered on screen without help:
+
+| Question | Screen |
+|---|---|
+| How many invoices are at risk? / What is their total outstanding value? | Dashboard summary (3.3) |
+| Which invoices first? | Dashboard table sort and capacity box (3.3) |
+| Why is this invoice risky? | Invoice detail reasons (3.4) |
+| What changed between assessments? | Stage 2 side by side, signals, notes (3.6) |
+| What action to consider? | Action labels and meanings (3.5), detail (3.4) |
+| How effective is Stage 1? / Does Stage 2 add value? | Model evidence: side by side, Model A vs B (3.8) |
+| Can I trust the evaluation? / Limitations? | Evidence progression, integrity, fairness (3.8); Start here (3.1) |
+| Reviewer: metrics, comparisons, populations, fairness | Model evidence (3.8) |
 
 ## 9. Deliverables
-`app/streamlit_app.py`, `app/screens/*.py`, `app/state.py`, `app/outreach.py`, `app/precompute.py`, `app/reason_words.yaml`, `app/prompts/outreach_template.txt`, `.streamlit/config.toml`, `src/model/predict.py`, `tests/test_app.py` with fixtures, A13 and A14 in `tests/test_fairness.py`, 3 sample drafts in the handoff.
+ML Engineer: `src/model/predict.py`, `app/precompute.py`, `app/reason_words.yaml`, notebook 06 and 07 outputs (`stage1_fairness.json` for logistic, `stage2a_fairness.json`, `validation_metrics.json`), tests A2, A4 to A7, A13, A14, A17. App Engineer: `app/streamlit_app.py`, `app/screens/*.py`, `app/state.py`, `.streamlit/config.toml`, `tests/test_app.py` (A1, A3, A9 button, A10 to A12, A15, A16, A18). LLM Engineer: `app/outreach.py`, `app/prompts/outreach_template.txt`, A8, A9, 3 sample drafts.
 
 ## 10. Evidence and open issues
-Evidence: `reports/T-002_review.md`, `reports/T-005_review.md`; D-071, D-082, D-085, D-102 to D-105 (APPROVED); D-030, D-031, D-052, D-100, D-111, D-112 (PROPOSED); `src/model/train.py` `fairness_report`, `fairness_check`; `src/data/load.py` `load_a`, `load_b`; `notebooks/build_notes_notebook.py` lines 30-41; `notebooks/build_stage2_notebook.py` lines 41-49, 146; `specs/infrastructure.md` I4, I8.
-
-Settled by the coordinator (Nov 28, T-002), recorded as PROPOSED: P1 Stage 1 XGBoost, Stage 2 Model B logistic, no Model A scoring; P2 precompute builds `app/data/`; P3 `src/model/predict.py`; P4 out-of-fold cut-offs; P5 actions and drafts for the high band only; P6 two demo dates; O1 Stage 2 demo on test invoices, scores only; O4 `reports/evaluation/metrics.json`; O5 D-102 for both stages (notebook 06 fixed in T-004); O6 later pages deferred. D-073 is read as "never loaded or scoring", so the ceiling's validation figure may be shown.
-Settled by the coordinator (Nov 28, T-005), recorded as PROPOSED: M1 Stage 2 fairness on fold 4; M2 fairness copied, never recomputed; M3 9.0-hour estimate with a cut line; M4 precompute split, fixture bundles, `APP_DATA_DIR`, new A7; m1 to m6 as in the change log.
+Evidence: `docs/business_requirements.md`; `reports/T-005_review.md`; D-071, D-085, D-102, D-105, D-117 to D-125 (APPROVED); D-100, D-112, D-113, D-114, D-116, D-126 (PROPOSED); `src/model/train.py`, `src/features/notes.py` signatures; `models/*.json` card keys; `specs/agents/app_engineer.md`, `ml_engineer.md` section 12, `llm_engineer.md`, `coordinator.md` section 16.
+Superseded within v0.3: D-113's "Stage 1 XGBoost" (D-119) and "all scores precomputed, no model loaded" (D-120); "Model A never scores" (D-117 amends D-071); "cash at risk" (D-118); `stage2_notes.parquet` and precomputed scores (live notes, D-125). All other v0.3 safeguards are kept.
 
 Open for the owner:
-- Budget: the estimate (9.0 h) is 1 hour over the 8-hour budget. Above the cut line is 6.25 h. The owner decides whether to accept 9 hours or ship at the cut line if time runs out.
-- Q-020 Stage 2 fairness rule: the app reads `fairness.json` whichever rule is chosen. Stage 2 group results come from the notebook 07 re-run under D-102.
-- Q-003 Bedrock: drafts stay template until answered; the Bedrock prompt and schema check are Could.
-- Q-001 hosting waits on it. A local run is a fallback only: D-082 requires hosting, and only the owner can relax that.
+- Budget: 14.75 h effort, about 8.5 to 9.5 h elapsed in parallel, against 8 h. Drop items 3 and 4 in section 1 are T-007 proposals; the minimum demo (steps 1a to 2b) is about 10.5 h effort, about 6.5 h elapsed.
+- CAD rate 0.75 USD per CAD is a coordinator assumption (T-007), to be recorded for the owner.
+- Not verified (outside T-007's context package): the IBM set's currency (treated as USD, no tag); the S1 to S7 names behind the four business signals (`specs/note_features.md`); the join key between `notes_masked.csv` and `stage2_rows.parquet`; the replay count (v0.3: 9,654; business req. 9: 9,681 open).
+- Q-020 Stage 2 fairness rule; Q-003 Bedrock (drafts stay template); Q-001 hosting (a local run is a fallback only; D-082 requires hosting).
 
 ## Change log
 | Date | Change |
 |---|---|
 | Nov 28, 2026 | v0.1: first draft (T-001) |
-| Nov 28, 2026 | v0.2: fixes from review T-002 (R1 to R8 and minors), coordinator settlements P1 to P6, O1, O4 to O6; Stage 2 made a lookup; notes pinned; 7-hour Must list (T-003) |
-| Nov 28, 2026 | v0.3: fixes from review T-005 (T-006): Stage 2 fairness on fold 4 (M1); fairness files copied and checked, never recomputed (M2); 9.0-hour estimate with cut line at 6.25 h (M3); precompute split, fixture bundles, `APP_DATA_DIR`, A7 rewritten (M4); A13, A14 (m1, m2); stale 406 line dropped (m3); off-default fairness caption (m4); last-fold cut-offs (m5); `.gitignore` clause dropped (m6) |
+| Nov 28, 2026 | v0.2: fixes from review T-002, coordinator settlements P1 to P6, O1, O4 to O6 (T-003) |
+| Nov 28, 2026 | v0.3: fixes from review T-005: M1 to M4, m1 to m6 (T-006) |
+| Nov 28, 2026 | v0.4 (T-007): live scoring through `score(...)` (D-120); Stage 1 logistic with logistic reasons and D-126 cut-offs (D-119); exposure in USD, labels, column order, sort (D-118); monitor action; Stage 2 side by side with Model A (D-117); notes read live from the committed file (D-125); fairness for logistic Stage 1 and Model A; metrics file and evidence page (business req. 8); start here, clock lower limit, capacity box; roles (D-122); build order, re-estimate, drop list and left-out items (D-121); tests A1 to A18 and business acceptance mapping |
