@@ -607,6 +607,47 @@ def _build_stage2(b, bundles, notes, labels, thresholds, manifest, files, metric
     }
 
 
+CHARTS_SRC = ROOT / "docs" / "img" / "business"
+CHART_DATASETS = ("invoice_set", "ibm_set")
+CHART_KEYS = ("file", "title", "how_to_read", "business_meaning")
+
+
+def check_charts(src_dir):
+    """Key check for the business charts (T-029): charts.json lists both datasets, every chart has its four
+    keys with text, and every named PNG exists. Returns the parsed charts.json. Stops on any failure."""
+    src = Path(src_dir)
+    if not (src / "charts.json").exists():
+        raise PrecomputeError(f"charts: {src / 'charts.json'} is missing; run notebooks/09_business_charts.ipynb")
+    charts = json.loads((src / "charts.json").read_text())
+    problems = []
+    for ds in CHART_DATASETS:
+        if not isinstance(charts.get(ds), list) or not charts[ds]:
+            problems.append(f"{ds}: no charts")
+            continue
+        for c in charts[ds]:
+            for k in CHART_KEYS:
+                if not isinstance(c.get(k), str) or not c[k].strip():
+                    problems.append(f"{ds}/{c.get('file')}: missing {k}")
+            if c.get("file") and not (src / c["file"]).is_file():
+                problems.append(f"{ds}: file {c['file']} not found")
+    if problems:
+        raise PrecomputeError(f"charts: {problems}")
+    return charts
+
+
+def copy_charts(src_dir, out_dir):
+    """Copy charts.json and the PNGs it names to app/data/charts/ (the app shows them and computes nothing)."""
+    import shutil
+    charts = check_charts(src_dir)
+    dest = Path(out_dir) / "charts"
+    dest.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(Path(src_dir) / "charts.json", dest / "charts.json")
+    names = [c["file"] for ds in CHART_DATASETS for c in charts[ds]]
+    for f in names:
+        shutil.copyfile(Path(src_dir) / f, dest / f)
+    return [str(dest / "charts.json")] + [str(dest / f) for f in names]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default=str(ROOT / "app" / "data"))
@@ -618,6 +659,8 @@ def main(argv=None):
     report = files.pop("_report")
     for p in write(files, args.out):
         print("wrote", p)
+    for p in copy_charts(CHARTS_SRC, args.out):
+        print("copied", p)
     print(json.dumps(report, indent=2, default=str))
 
 

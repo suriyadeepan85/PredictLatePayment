@@ -198,7 +198,8 @@ def _leaks(cells: set[str], text: str, names, custs, ibm, extra=()) -> dict:
 @real
 def test_qa_real_app_files_hold_no_names_ids_or_outcomes():
     names, custs, ibm = _raw_identifiers()
-    for f in sorted(REAL_DATA.iterdir()):
+    # charts/ (T-029) holds charts.json and PNGs: the JSON is scanned like the other files, PNGs are skipped
+    for f in sorted(p for p in REAL_DATA.rglob("*") if p.is_file() and p.suffix in (".parquet", ".json")):
         if f.suffix == ".parquet":
             df = pd.read_parquet(f)
             assert not ({c.lower() for c in df.columns} & FORBIDDEN_COLUMNS), f.name
