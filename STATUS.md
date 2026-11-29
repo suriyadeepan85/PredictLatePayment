@@ -1,6 +1,6 @@
 # Status
 
-**Last checkpoint:** November 29, 2026, 11 am ET
+**Last checkpoint:** November 29, 2026, evening ET
 
 ## Start here (new session)
 1. Read `CLAUDE.md`, this file, `OPEN_ITEMS.md`, the latest entry in `docs/session_log.md`, then `specs/README.md`.
@@ -17,12 +17,12 @@
 | G3 models and fairness | Stage 1 and Stage 2 validated on the training period; two independent reviews done (`reports/`). Waiting: the Evaluator's test-set pass |
 | Stage 1 (50k data) | Logistic regression 0.82, XGBoost 0.83 AUC (validation); calibrated (D-100). Fairness under D-102 (D-114, D-116): CA02, U013, U002 and customers with limited or no history show as "review" |
 | Stage 2 (IBM) | Only invoices unpaid on the Stage 2 date (D-103). What-if curve: Model B 0.78 to 0.85 AUC as disputes logged by day −10 go from 0% to 100%; Model A 0.79, ceiling 0.87 (D-112). Upper bound: rules-based reader |
-| App | **Built and merged to main** (Nov 29): Stage 1 dashboard and invoice detail (logistic, exposure in USD, three labels, review/chase/monitor), model evidence page (validation only, D-134), Stage 2 re-check (320 unseen IBM invoices, History only vs History plus notes), template drafts. QA T-021 and reviews T-022, T-025 passed. Stage 2 gain is not statistically reliable on fold 4 (D-134) |
+| App | **First UX cut merged** (Nov 29, D-149 to D-153): dataset lock, go-live replay (today's date, display-only date shift), Run today's batch, one-screen invoices, beginner walkthrough, 11 business charts with explanations (notebook 09, test figures), trust and limits, plain words. Evidence page leads with test figures (T-028). QA T-032, reviews T-035, T-038 passed. 281 tests |
 | Infrastructure | Spec written (`specs/infrastructure.md`); nothing created in AWS |
 | Deck | Not started |
 
 ## Next (in order)
-1. Colour pass (small change, one branch, cheaper model): theme, coloured labels and action tags, band cards. Just before hosting.
+1. Second merge (D-149), only on the owner's instruction: worklist, lead time, dollar value caught, simulated send (needs a D-031 decision), calculator (needs Q-004).
 2. Judges' link (D-148): Streamlit Community Cloud app from a separate private GitHub repo holding the deploy package (code, 3 models, masked app data); main repo unchanged. Refresh that repo after each change. AWS Lightsail after the hackathon.
 3. Evaluator pass on both test sets (`specs/agents/evaluator.md`; fresh session, test sets touched once), then the evidence page switches to test figures.
 4. Hosting: owner AWS steps (`specs/infrastructure.md` section 3), then DevOps Engineer writes the Dockerfile, Makefile and Terraform; review; owner runs plan, apply, deploy.
