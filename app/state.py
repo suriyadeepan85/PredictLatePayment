@@ -1,8 +1,8 @@
-"""Per-session state for the Late Payment Risk app (specs/app.md 3.2, 4.2).
+"""Per-session state for the Late Payment Risk app (specs/app.md 3, 4.2 and 11).
 
-Everything a judge changes lives in ``st.session_state``, so two sessions never
-affect each other (D-082): demo dates, cut-offs, capacity, draft count,
-wrong-password count, selected invoice and page. A reload starts a new session
+Everything a reviewer changes lives in ``st.session_state``, so two sessions never
+affect each other (D-082): the locked dataset, today's run, cut-offs, capacity, draft
+count, wrong-password count, selected invoice and page. A reload starts a new session
 and resets the caps (R16, accepted).
 
 The functions here take the state mapping as an argument, so tests can call
@@ -18,10 +18,17 @@ from typing import MutableMapping
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-PAGES = ["Start here", "Dashboard", "Invoice detail", "Stage 2 re-check", "Model evidence"]
+# Spec 11.1: the same pages, in this order, for both datasets.
+PAGES = ["Start here", "Today's run", "Invoices", "Evidence and charts", "Trust and limits"]
+DATASET_KEYS = ("invoice_set", "ibm_set")
 MAX_WRONG_PASSWORDS = 5     # I8: lockout after 5 wrong tries per session
 DRAFT_CAP = 5               # I8: drafts per session
 DEFAULT_CAPACITY = 10       # 3.3 capacity box default
+
+# Keys that belong to one dataset's run; Switch dataset clears them (11.1).
+RUN_KEYS = ("stage1_scores", "ibm_scores", "run_log", "selected_invoice", "current_draft",
+            "draft_text", "draft_msg", "flt_label", "flt_action", "inv_pick", "sl_medium",
+            "sl_high", "cutoffs", "cutoff_defaults")
 
 
 def app_data_dir() -> Path:
@@ -43,7 +50,8 @@ def notes_path() -> Path:
 
 
 def init(state: MutableMapping) -> None:
-    """Set session defaults once."""
+    """Set session defaults once. ``today`` is read once per session (11.2): the replay
+    date stays fixed for the session even past midnight."""
     state.setdefault("session_id", uuid.uuid4().hex[:12])
     state.setdefault("authenticated", False)
     state.setdefault("wrong_passwords", 0)
@@ -52,6 +60,9 @@ def init(state: MutableMapping) -> None:
     state.setdefault("capacity", DEFAULT_CAPACITY)
     state.setdefault("selected_invoice", None)
     state.setdefault("current_draft", None)
+    state.setdefault("today", dt.date.today())
+    state.setdefault("dataset", None)
+    state.setdefault("run_log", [])
 
 
 # ---------------------------------------------------------------- password
@@ -64,31 +75,44 @@ def record_wrong_password(state: MutableMapping) -> None:
     state["wrong_passwords"] = state.get("wrong_passwords", 0) + 1
 
 
-# ---------------------------------------------------------------- demo clock (3.2)
+# ---------------------------------------------------------------- dataset lock (11.1)
 
-def init_dates(state: MutableMapping, first_replay: dt.date, stage2_default: dt.date | None) -> None:
-    state.setdefault("stage1_floor", first_replay)
-    state.setdefault("stage1_date", first_replay)
-    state.setdefault("stage2_date", stage2_default)
-
-
-def set_stage1_date(state: MutableMapping, value: dt.date) -> bool:
-    """Set the Stage 1 demo date. A move below the first replay posting date is
-    blocked (training-period dates are never selectable). Returns False if blocked."""
-    floor = state["stage1_floor"]
-    if value < floor:
-        state["stage1_date"] = floor
-        return False
-    state["stage1_date"] = value
-    return True
+def lock_dataset(state: MutableMapping, dataset: str) -> None:
+    """Lock the session to one dataset. Nothing from the other dataset is shown."""
+    if dataset not in DATASET_KEYS:
+        raise ValueError(dataset)
+    state["dataset"] = dataset
 
 
-def shift_stage1_date(state: MutableMapping, days: int) -> bool:
-    return set_stage1_date(state, state["stage1_date"] + dt.timedelta(days=days))
+def other_dataset(dataset: str) -> str:
+    return DATASET_KEYS[1] if dataset == DATASET_KEYS[0] else DATASET_KEYS[0]
 
 
-def reset_stage1_date(state: MutableMapping) -> None:
-    state["stage1_date"] = state["stage1_floor"]
+def reset_run(state: MutableMapping) -> None:
+    """Forget this session's run (scores, run log, selection, filters, cut-offs)."""
+    for k in RUN_KEYS:
+        state.pop(k, None)
+    state["run_log"] = []
+    state["selected_invoice"] = None
+    state["current_draft"] = None
+
+
+def switch_dataset(state: MutableMapping) -> str:
+    """Switch dataset: unlock, reset this session's run, and activate the other dataset."""
+    new = other_dataset(state.get("dataset") or DATASET_KEYS[1])
+    reset_run(state)
+    state["dataset"] = new
+    state["page"] = PAGES[0]
+    return new
+
+
+def has_run(state: MutableMapping) -> bool:
+    """True once "Run today's batch" has been clicked for the locked dataset."""
+    return bool(state.get("run_log"))
+
+
+def add_run_line(state: MutableMapping, line: dict) -> None:
+    state.setdefault("run_log", []).append(line)
 
 
 # ---------------------------------------------------------------- cut-offs (3.3)

@@ -1,13 +1,14 @@
-"""Stage 2 re-check (specs/app.md 3.6; D-117, D-103, D-137; business req. 7).
+"""10-day check parts for the IBM set (specs/app.md 3.6 and 11.4; D-117, D-103, D-137, D-141).
+
+Since the first UX cut (11), this module holds the 10-day check wording, the pure builders, the
+what-if panel and the draft panel used by the IBM-set invoice detail; it has no page of its own.
 
 Two scores for the same IBM-set invoice, side by side: "History only" (Model A,
 assessed as of the invoice date) and "History plus notes" (Model B, assessed on
 the Stage 2 date, ten days before due). Scores, reasons, signals and notes come
 only from ``score(...)`` (handover point, D-122); drafts only from ``draft(...)``.
 
-- Queue: only test-period invoices (D-137) whose Stage 2 date is on or before the
-  session's Stage 2 assessment date. Model A scores them once per session.
-- Model B scores one invoice when it is picked (about 0.4 s), cached per session.
+- Only test-period invoices (D-137); scores come from today's run (common.session_ibm_scores).
 - Amounts: the IBM set states no currency (A-010); nothing is converted or added
   to invoice-set totals.
 - Never shown: ``customer_key``, an outcome, the Disputed flag.
@@ -44,9 +45,9 @@ UPPER_BOUND = ("Upper bound: the value of knowing early that a dispute was logge
 # Shown with the upper-bound label (review T-022 M1, contract 6 rule 8).
 WHATIF_SYNTHETIC = "Synthetic notes, anchored to real dispute events."
 # The what-if curve's folds (review T-022 m-R4; whatif.json "evaluation", D-112).
-WHATIF_FOLDS = ("Figures: validation folds 2 to 4, average of 5 note generations. The Model "
-                "evidence page shows the last fold (fold 4, one note generation) alone, so its "
-                "AUCs differ from these.")
+WHATIF_FOLDS = ("Figures: validation folds 2 to 4, average of 5 note generations. The tables "
+                "below show the last fold (fold 4, one note generation) alone, so their AUCs "
+                "differ from these.")
 QUEUE_STATUS = "Re-check due; unpaid on its Stage 2 date"
 COL_A = "History only"
 COL_B = "History plus notes"
@@ -68,24 +69,6 @@ SIGNAL_NAMES = dict(MAIN_SIGNALS + OTHER_SIGNALS)
 
 # ---------------------------------------------------------------- pure builders
 
-def queue_rows(rows: pd.DataFrame, manifest: dict, stage2_date) -> pd.DataFrame:
-    """Test-period invoices whose Stage 2 date is on or before the assessment date."""
-    test = C.stage2_test_rows(rows, manifest)
-    keep = pd.to_datetime(test["stage2_date"]).dt.date <= stage2_date
-    return test[keep]
-
-
-def queue_table(q: pd.DataFrame, a_probs: dict) -> pd.DataFrame:
-    return pd.DataFrame({
-        "Customer": q["customer_label"].tolist(),
-        "Invoice ID": q["invoice_id"].astype(str).tolist(),
-        "Due date": pd.to_datetime(q["due_date"]).dt.date.tolist(),
-        "Stage 2 date": pd.to_datetime(q["stage2_date"]).dt.date.tolist(),
-        f"{COL_A} probability": [round(float(a_probs[str(i)]), 3) for i in q["invoice_id"]],
-        "Status": QUEUE_STATUS,
-    })
-
-
 def assessment(model: str, prob: float, row, thresholds: dict, fairness: dict) -> dict:
     """Band, label, action (D-102, with the scoring model's own fairness table) and exposure."""
     medium, high = C.stage2_defaults(thresholds, model)
@@ -94,26 +77,6 @@ def assessment(model: str, prob: float, row, thresholds: dict, fairness: dict) -
     act = C.action_for(band, {g: row[g] for g in STAGE2_GROUPS if g in row}, groups)
     return {"probability": float(prob), "band": band, "label": C.LABELS[band], **act,
             "exposure": float(row["amount"]) * float(prob)}
-
-
-def side_by_side(row, a: dict, b: dict | None) -> pd.DataFrame:
-    """Rows: invoice, probability, label, action, exposure, assessed; columns A and B."""
-    inv = str(row["invoice_id"])
-    inv_date = pd.Timestamp(row["invoice_date"]).date()
-    s2_date = pd.Timestamp(row["stage2_date"]).date()
-
-    def col(x, when):
-        if x is None:
-            return [inv, NOT_AVAILABLE, NOT_AVAILABLE, NOT_AVAILABLE, NOT_AVAILABLE, when]
-        return [inv, f"{x['probability']:.3f}", x["label"], x["action"],
-                C.amount_not_stated(x["exposure"]), when]
-
-    return pd.DataFrame({
-        "": ["Invoice ID", "Probability", "Label", "Action",
-             "Exposure (amount × probability)", "Assessed"],
-        COL_A: col(a, f"as of the invoice date ({inv_date:%Y-%m-%d})"),
-        COL_B: col(b, f"on the Stage 2 date ({s2_date:%Y-%m-%d})"),
-    })
 
 
 def signals_table(signals: dict | None) -> pd.DataFrame:
@@ -200,33 +163,12 @@ def draft_invoice(row, b: dict, signals: dict | None) -> dict:
         "customer": row["customer_label"],
         "amount": round(float(row["amount"]), 2),
         "currency": C.CURRENCY_NOT_STATED,
-        "due_date": pd.Timestamp(row["due_date"]).date().isoformat(),
+        # The due date as shown on screen (the replay date, 11.2).
+        "due_date": pd.Timestamp(row["shown_due"] if "shown_due" in row else row["due_date"]).date().isoformat(),
         "band": b["band"], "label": b["label"], "action": b["action"],
         "signals": dict(signals or {}),
         "stage": 2,
     }
-
-
-# ---------------------------------------------------------------- scoring (cached per session)
-
-def _a_scores(ss, rows: pd.DataFrame) -> dict:
-    """Model A for every test-period invoice, once per session (under 1 s)."""
-    if "stage2_a" not in ss:
-        out = C.predict_module().score("model_a", rows)
-        ss["stage2_a"] = {str(i): {"probability": float(p), "reasons": r}
-                          for i, p, r in zip(out["invoice_id"], out["probability"], out["reasons"])}
-    return ss["stage2_a"]
-
-
-def _b_score(ss, row_df: pd.DataFrame, notes) -> dict:
-    """Model B for one invoice, scored on pick and cached per session."""
-    cache = ss.setdefault("stage2_b", {})
-    inv = str(row_df["invoice_id"].iloc[0])
-    if inv not in cache:
-        out = C.predict_module().score("model_b", row_df, notes).iloc[0]
-        cache[inv] = {"probability": float(out["probability"]), "reasons": out["reasons"],
-                      "signals": out["signals"], "notes": out["notes"]}
-    return cache[inv]
 
 
 def _load_whatif() -> dict | None:
@@ -277,7 +219,7 @@ def _whatif_panel(w: dict | None) -> None:
                f"{w.get('range_note', 'range over note generations')}. Model A and the "
                "evaluation-only ceiling model are flat lines: figures, not scores. "
                "No single gain-from-notes number is given.")
-    with st.expander("Figures as a table"):
+    with ME._group("Figures as a table"):          # inside the technical-details expander
         st.dataframe(whatif_table(w), hide_index=True, width="stretch")
 
 
@@ -295,6 +237,9 @@ def _draft_panel(row, b: dict | None, signals: dict | None) -> None:
     reason = mod.refusal_reason(invoice, 0) if hasattr(mod, "refusal_reason") else None
     if (signals or {}).get("open_dispute") == "yes" or reason == OPEN_DISPUTE_NO_REMINDER:
         st.warning(OPEN_DISPUTE_NO_REMINDER)
+        return
+    if bool(row.get("due_on_receipt", False)):
+        st.caption(f"{C.DUE_ON_RECEIPT}: no reminder is offered.")
         return
     if b["band"] != "high" or b["action"] != C.ACTION_CHASE:
         st.caption("Reminders are offered only for invoices whose History plus notes label is "
@@ -320,127 +265,3 @@ def _draft_panel(row, b: dict | None, signals: dict | None) -> None:
         return
     st.button("Draft reminder", key="s2_draft_btn", on_click=D._make_draft, args=(invoice,))
     st.caption(D.NOTICE)
-
-
-def render(data: dict) -> None:
-    ss = st.session_state
-    st.header("Stage 2 re-check")
-    st.info("Stage 1 scores an invoice from the invoice set on its posting date. Stage 2 re-checks "
-            "an invoice from the IBM set ten days before its due date, once with its payment "
-            "history only and once with history plus the notes logged up to then. "
-            + SAME_INVOICE)
-    rows = data.get("stage2_rows")
-    if rows is None or not len(rows):
-        st.warning("Stage 2 data is not loaded.")
-        return
-    test = C.stage2_test_rows(rows, data.get("manifest"))
-    if not len(test):
-        st.warning("No test-period invoices are in the Stage 2 data.")
-        return
-    s2_date = ss.get("stage2_date")
-    st.caption(f"Test-period invoices only (invoice date on or after "
-               f"{C.stage2_test_start(data.get('manifest')):%b %d, %Y}; never used in training). "
-               f"Amounts: {C.CURRENCY_NOT_STATED}; the IBM set gives no currency. {C.TAG_ACTUAL}; "
-               f"notes {C.TAG_SYNTHETIC.lower()}.")
-
-    a_scores = _a_scores(ss, test)
-    q = queue_rows(rows, data.get("manifest"), s2_date)
-    st.subheader("Re-check queue")
-    st.caption(f"Invoices whose Stage 2 date is on or before the Stage 2 assessment date "
-               f"({s2_date:%b %d, %Y}): {len(q)} of {len(test)}.")
-    if q.empty:
-        st.info("No test-period invoice has reached its Stage 2 date yet. Move the Stage 2 "
-                "assessment date in the sidebar.")
-        _whatif_panel(_load_whatif())
-        return
-    st.dataframe(queue_table(q, {k: v["probability"] for k, v in a_scores.items()}),
-                 hide_index=True, width="stretch")
-
-    ids = q["invoice_id"].astype(str).tolist()
-    if ss.get("s2_selected") not in ids:
-        ss["s2_selected"] = ids[-1]          # the most recent re-check
-    ss["s2_pick"] = ss["s2_selected"]
-    st.selectbox("Invoice", ids, key="s2_pick",
-                 on_change=lambda: ss.__setitem__("s2_selected", ss["s2_pick"]))
-    row_df = q[q["invoice_id"].astype(str) == ss["s2_selected"]].head(1)
-    row = row_df.iloc[0]
-
-    a = assessment("model_a", a_scores[str(row["invoice_id"])]["probability"], row,
-                   data["thresholds"], data["fairness"])
-    b = bscore = None
-    try:
-        notes = data["load_notes"]() if "load_notes" in data else None
-        if notes is None:
-            raise C.AppDataError("no notes loader")
-        with st.spinner("Scoring History plus notes..."):
-            bscore = _b_score(ss, row_df, notes)
-        b = assessment("model_b", bscore["probability"], row, data["thresholds"], data["fairness"])
-    except Exception as exc:     # Model A stays on screen; the reason is shown, no detail leaks
-        st.warning(f"History plus notes cannot be scored: {type(exc).__name__}.")
-
-    st.subheader(f"{row['customer_label']}, invoice {row['invoice_id']}")
-    st.markdown(f"- Amount: {C.amount_not_stated(row['amount'])}\n"
-                f"- Invoice date: {pd.Timestamp(row['invoice_date']):%b %d, %Y} · Due date: "
-                f"{pd.Timestamp(row['due_date']):%b %d, %Y} · Stage 2 date: "
-                f"{pd.Timestamp(row['stage2_date']):%b %d, %Y}\n"
-                f"- Status: {QUEUE_STATUS}; outcome not shown")
-    sbs = C.style_labels_actions(side_by_side(row, a, b).style, subset=pd.IndexSlice[[2, 3], [COL_A, COL_B]])
-    st.dataframe(sbs, hide_index=True, width="stretch")
-    st.caption(f"Bands use each model's default cut-offs (no sliders). Actions follow D-102 with "
-               f"each model's own fairness table, checked at 20% flagged. Exposure = amount × "
-               f"probability, {C.CURRENCY_NOT_STATED}; never added to invoice-set totals.")
-    for name, x in ((COL_A, a), (COL_B, b)):
-        if x:
-            st.markdown(f"**{name}: {C.coloured(x['action'])}**: {x['meaning']}"
-                        + (f" ({x['reason']})" if x["reason"] else ""), unsafe_allow_html=True)
-    st.write(SAME_INVOICE)
-    st.warning(wrong_way_sentence(gain_not_reliable(ME.load_metrics())))
-
-    signals = bscore["signals"] if bscore else None
-    st.subheader("What changed")
-    if bscore is None:
-        st.write("Not available: History plus notes was not scored.")
-    else:
-        st.markdown(f"**{YES_HEADING}**")
-        yes = yes_signals(signals)
-        if yes:
-            st.markdown("\n".join(f"- {n}: yes" for n in yes))
-        else:
-            st.write(NO_YES_SIGNAL)
-        st.markdown(f"**{MOVED_HEADING}**")
-        st.caption(MOVED_CAPTION)
-        moved = moved_score(bscore["reasons"])
-        if moved:
-            st.markdown("\n".join(f"- {t}" for t in moved))
-
-    st.subheader("Signals from the notes")
-    st.caption("Display only: the model input is unchanged. \"not available\" means there was "
-               "no note to read, never \"no\". Read by a rules-based reader, which can misread a "
-               "routine note.")
-    st.dataframe(signals_table(signals), hide_index=True, width="stretch")
-    with st.expander("Other readings from the notes"):
-        st.dataframe(other_signals_table(signals), hide_index=True, width="stretch")
-
-    st.subheader("Notes timeline")
-    st.caption(f"Masked notes dated on or before the Stage 2 date ({C.TAG_SYNTHETIC}).")
-    if bscore is None:
-        st.write("Not available: History plus notes was not scored.")
-    else:
-        mine, account = ordered_notes(bscore["notes"])
-        if not mine and not account:
-            st.write("No notes for this invoice or its account on or before the Stage 2 date.")
-        st.markdown(f"**This invoice** ({len(mine)})")
-        if not mine:
-            st.caption("No note on this invoice.")
-        for n in mine:
-            body, label = note_lines(n)
-            st.markdown(body)
-            st.caption(label)
-        with st.expander(f"Account notes ({len(account)})", expanded=False):
-            for n in account:
-                body, label = note_lines(n)
-                st.markdown(body)
-                st.caption(label)
-
-    _whatif_panel(_load_whatif())
-    _draft_panel(row, b, signals)

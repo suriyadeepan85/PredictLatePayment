@@ -1,11 +1,13 @@
-"""Screen tests for the app (specs/app.md section 7: A1, A3, A10 to A12, A15, A16, A18,
-and the Draft button part of A9). Run on the fixture folder in tests/app_fixtures/
-with a marked test double for src.model.predict; no raw data, models or browser.
+"""Screen tests for the app (specs/app.md section 7: A1, A3, A9 button, A10 to A12, A15, A16,
+A18, and section 11.9 for the first UX cut, T-030). Run on the fixture folder in
+tests/app_fixtures/ with a marked test double for src.model.predict; no raw data, models or
+browser.
 """
 from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -22,10 +24,14 @@ import fake_predict  # noqa: E402  (TEST DOUBLE)
 
 from app import state as S  # noqa: E402
 from app.screens import common as C  # noqa: E402
+from app.screens import invoices as INV  # noqa: E402
 from app.screens import stage2_recheck as R  # noqa: E402
+from app.screens import model_evidence as ME  # noqa: E402
 
 APP = str(ROOT / "app" / "streamlit_app.py")
 PW = "fixture-password"
+IBM_IDS = ["2001", "2002", "2003"]
+SET1_IDS = [r[0] for r in FX.STAGE1]
 
 
 @pytest.fixture(scope="session")
@@ -60,11 +66,45 @@ def login(at: AppTest) -> AppTest:
     return at
 
 
+def lock(at: AppTest, ds: str = "invoice_set") -> AppTest:
+    at.radio(key="ds_choice").set_value(ds)
+    at.button(key="ds_lock").click().run()
+    assert not at.exception, at.exception
+    assert at.session_state["dataset"] == ds
+    return at
+
+
 def go(at: AppTest, page: str) -> AppTest:
     at.radio(key="page").set_value(page)
     at.run()
     assert not at.exception, at.exception
     return at
+
+
+def run_batch(at: AppTest) -> AppTest:
+    at = go(at, "Today's run")
+    at.button(key="run_btn").click().run()
+    assert not at.exception, at.exception
+    return at
+
+
+def app_for(ds: str = "invoice_set", run: bool = False, page: str | None = None) -> AppTest:
+    at = lock(login(new_app()), ds)
+    if run:
+        at = run_batch(at)
+    if page:
+        at = go(at, page)
+    return at
+
+
+def pick(at: AppTest, invoice_id: str) -> AppTest:
+    at.selectbox(key="inv_pick").set_value(invoice_id).run()
+    assert not at.exception, at.exception
+    return at
+
+
+def detail(ds: str, invoice_id: str) -> AppTest:
+    return pick(app_for(ds, run=True, page="Invoices"), invoice_id)
 
 
 def texts(at: AppTest) -> str:
@@ -73,6 +113,25 @@ def texts(at: AppTest) -> str:
         parts += [str(e.value) for e in getattr(at, kind)]
     parts += [str(e.value) for e in at.sidebar.caption]
     return "\n".join(parts)
+
+
+def page_text(at: AppTest) -> str:
+    """Every text element plus every metric and every cell of every table on the page."""
+    parts = [texts(at)] + [str(e.value) for e in at.text]
+    parts += [f"{m.label} {m.value}" for m in at.metric]
+    for d in at.dataframe:
+        v = d.value
+        v = v.data if hasattr(v, "data") else v
+        parts.append(v.to_csv(index=False))
+    return "\n".join(parts)
+
+
+def frames(at: AppTest) -> list[pd.DataFrame]:
+    out = []
+    for d in at.dataframe:
+        v = d.value
+        out.append(v.data if hasattr(v, "data") else v)
+    return out
 
 
 def data():
@@ -84,6 +143,43 @@ def table(state_overrides=None, demo="2020-03-31", medium=0.059, high=0.141):
     scores, _ = C.score_stage1(d["stage1_rows"])
     return C.stage1_table(d["stage1_view"], scores, dt.date.fromisoformat(demo), medium, high,
                           d["cad_to_usd"], d["fairness"]["stage1"]["groups"])
+
+
+def _visible(at: AppTest) -> list[tuple[str, str]]:
+    """(element type, text) of every element on the main page that is not inside an expander,
+    in page order."""
+    out: list[tuple[str, str]] = []
+
+    def walk(node, in_expander: bool):
+        kids = getattr(node, "children", None)
+        if isinstance(kids, dict):
+            inside = in_expander or getattr(node, "type", "") == "expander"
+            for k in sorted(kids):
+                walk(kids[k], inside)
+            return
+        if not in_expander:
+            out.append((str(getattr(node, "type", "")), str(getattr(node, "value", ""))))
+
+    walk(at.main, False)
+    return out
+
+
+def _in_expander(at: AppTest, label: str) -> list[tuple[str, str]]:
+    """(element type, text) of every element inside the expander ``label``, in page order."""
+    out: list = []
+
+    def walk(node, inside):
+        kids = getattr(node, "children", None)
+        if isinstance(kids, dict):
+            here = inside or (getattr(node, "type", "") == "expander"
+                              and getattr(node, "label", None) == label)
+            for k in sorted(kids):
+                walk(kids[k], here)
+            return
+        if inside:
+            out.append((str(getattr(node, "type", "")), str(getattr(node, "value", ""))))
+    walk(at.main, False)
+    return out
 
 
 # ---------------------------------------------------------------- A1 bands and exposure
@@ -98,10 +194,11 @@ def test_a1_cad_amount_and_exposure():
     s = shown[shown["Invoice ID"] == "1001"].iloc[0]
     assert s["Amount (USD)"] == "750.00 (CAD converted)"
     assert s[C.EXPOSURE_COL] == pytest.approx(150.00)
+    assert s["Chance of late payment"] == "20%, about 2 in 10"
     assert list(shown.columns) == ["Customer", "Invoice ID", "Posting date", "Due date",
-                                   "Days until due / overdue", "Amount (USD)", "Probability",
-                                   "Exposure (amount × probability)", "Label", "Action",
-                                   "Dispute status"]
+                                   "Days until due / overdue", "Amount (USD)",
+                                   "Chance of late payment", "Exposure (amount × probability)",
+                                   "Label", "Action", "Dispute status"]
     assert set(shown["Dispute status"]) == {"not available"}
 
 
@@ -109,23 +206,25 @@ def test_a1_totals_labels_sort_and_line():
     df = table()
     s = C.summary(df)
     # hand sums from the fixture (amount in USD x probability)
-    high = {"1001": (750, .2), "1002": (5000, .5), "1003": (2000, .3), "1004": (800, .15)}
+    high = {"1001": (750, .2), "1002": (5000, .5), "1003": (2000, .3), "1004": (800, .15),
+            "1009": (1000, .4)}
     medium = {"1005": (3000, .1), "1006": (400, .06)}
     low = {"1007": (10000, .02), "1008": (450, .05)}
-    assert s["high"] == {"count": 4, "value": pytest.approx(8550)}
+    assert s["high"] == {"count": 5, "value": pytest.approx(9550)}
     assert s["medium"] == {"count": 2, "value": pytest.approx(3400)}
     assert s["low"] == {"count": 2, "value": pytest.approx(10450)}
-    assert s["total_value"] == pytest.approx(8550 + 3400 + 10450)
+    assert s["total_value"] == pytest.approx(9550 + 3400 + 10450)
     total_exp = sum(a * p for g in (high, medium, low) for a, p in g.values())
     assert s["total_exposure"] == pytest.approx(total_exp)
-    assert s["follow_up"] == 4
+    assert s["follow_up"] == 5
     high_exp = sum(a * p for a, p in high.values())
-    assert C.high_band_line(s) == f"Likely late: 4 invoices, {high_exp / total_exp:.0%} of total exposure"
+    assert C.high_band_line(s) == f"Likely late: 5 invoices, {high_exp / total_exp:.0%} of total exposure"
     assert dict(zip(df["invoice_id"], df["label"]))["1001"] == "Likely late"
     assert dict(zip(df["invoice_id"], df["label"]))["1005"] == "Watch"
     assert dict(zip(df["invoice_id"], df["label"]))["1007"] == "Likely on time"
     # sort: band, then exposure within band
-    assert df["invoice_id"].tolist() == ["1002", "1003", "1001", "1004", "1005", "1006", "1007", "1008"]
+    assert df["invoice_id"].tolist() == ["1002", "1003", "1009", "1001", "1004", "1005", "1006",
+                                         "1007", "1008"]
 
 
 def test_a1_cutoffs_change_bands_not_probabilities():
@@ -136,32 +235,6 @@ def test_a1_cutoffs_change_bands_not_probabilities():
     assert dict(zip(moved["invoice_id"], moved["band"]))["1003"] == "medium"
     assert dict(zip(moved["invoice_id"], moved["band"]))["1002"] == "high"
 
-
-def test_a1_defaults_crossing_and_caption_on_screen():
-    at = login(new_app())
-    at = go(at, "Dashboard")
-    assert at.slider(key="sl_medium").value == pytest.approx(0.059)
-    assert at.slider(key="sl_high").value == pytest.approx(0.141)
-    assert C.FAIRNESS_CAPTION not in texts(at)
-    assert "Likely late: 2 invoices" in texts(at)          # demo date = first replay date
-    assert C.EXPOSURE_LINE in texts(at)
-    assert "0.75 USD per CAD" in texts(at)
-    calls = len(fake_predict.CALLS)
-    # crossing move is blocked
-    at.slider(key="sl_high").set_value(0.03).run()
-    assert at.session_state["cutoffs"]["high"] == pytest.approx(0.141)
-    assert "blocked" in texts(at)
-    # a valid move changes bands, shows the m4 caption, never rescores
-    at.slider(key="sl_high").set_value(0.3).run()
-    assert at.session_state["cutoffs"]["high"] == pytest.approx(0.3)
-    assert C.FAIRNESS_CAPTION in texts(at)
-    assert "Likely late: 1 invoices" in texts(at)
-    assert len(fake_predict.CALLS) == calls
-    at.button(key="cut_reset").click().run()
-    assert at.session_state["cutoffs"]["high"] == pytest.approx(0.141)
-    assert C.FAIRNESS_CAPTION not in texts(at)
-
-
 def test_a1_set_cutoffs_blocks_crossing():
     st = {}
     S.init_cutoffs(st, 0.059, 0.141)
@@ -169,6 +242,28 @@ def test_a1_set_cutoffs_blocks_crossing():
     assert st["cutoffs"] == {"medium": 0.059, "high": 0.141}
     assert not S.set_cutoffs(st, 0.141, 0.141)
     assert S.set_cutoffs(st, 0.05, 0.2) and not S.cutoffs_at_default(st)
+
+
+def test_a1_defaults_crossing_and_caption_on_screen():
+    at = app_for("invoice_set", run=True)                    # stays on Today's run
+    assert at.slider(key="sl_medium").value == pytest.approx(0.059)
+    assert at.slider(key="sl_high").value == pytest.approx(0.141)
+    assert C.FAIRNESS_CAPTION not in texts(at)
+    assert "Likely late: 5 invoices" in texts(at)
+    assert C.EXPOSURE_LINE in texts(at)
+    assert "0.75 USD per CAD" in texts(at)
+    calls = len(fake_predict.CALLS)
+    at.slider(key="sl_high").set_value(0.03).run()          # crossing move is blocked
+    assert at.session_state["cutoffs"]["high"] == pytest.approx(0.141)
+    assert "blocked" in texts(at)
+    at.slider(key="sl_high").set_value(0.3).run()           # bands change, never rescored
+    assert at.session_state["cutoffs"]["high"] == pytest.approx(0.3)
+    assert C.FAIRNESS_CAPTION in texts(at)
+    assert "Likely late: 3 invoices" in texts(at)
+    assert len(fake_predict.CALLS) == calls
+    at.button(key="cut_reset").click().run()
+    assert at.session_state["cutoffs"]["high"] == pytest.approx(0.141)
+    assert C.FAIRNESS_CAPTION not in texts(at)
 
 
 # ---------------------------------------------------------------- A3 action label
@@ -223,82 +318,261 @@ def test_a10_no_password_set(monkeypatch):
 
 # ---------------------------------------------------------------- A11 smoke
 
-def test_a11_smoke_every_screen_and_go_button():
+def test_a11_smoke_every_page_both_datasets_and_go_buttons():
     at = login(new_app())
     assert "Scoring: live, in-app model" in [c.value for c in at.sidebar.caption]
     assert "Drafts: template" in [c.value for c in at.sidebar.caption]
-    assert at.radio(key="page").options == S.PAGES
-    for page in S.PAGES:
-        at = go(at, page)
-    at = go(at, "Start here")
-    assert C.MASKED_LINE in texts(at)
-    go_buttons = [b.key for b in at.button if str(b.key).startswith("go_")]
-    assert go_buttons == ["go_1", "go_2", "go_3", "go_4", "go_5"]
-    for key in go_buttons:
+    assert len(at.radio) == 1 and at.radio[0].key == "ds_choice"     # no pages before the lock
+    assert at.radio(key="ds_choice").options == [C.DATASET_NAMES[k] for k in S.DATASET_KEYS]
+    assert "press Lock" in texts(at)
+    at = lock(at, "invoice_set")
+    assert at.radio(key="page").options == S.PAGES == [
+        "Start here", "Today's run", "Invoices", "Evidence and charts", "Trust and limits"]
+    for ds in S.DATASET_KEYS:
+        if ds == "ibm_set":
+            at.button(key="ds_switch").click().run()
+            assert at.session_state["dataset"] == "ibm_set"
+        for page in S.PAGES:
+            at = go(at, page)
+            assert C.SHOWING[ds] in [str(i.value) for i in at.info]
+        at = run_batch(at)
+        for page in S.PAGES:
+            at = go(at, page)
         at = go(at, "Start here")
-        at.button(key=key).click().run()
-        assert not at.exception
-        assert at.session_state["page"] in ("Dashboard", "Invoice detail", "Stage 2 re-check",
-                                            "Model evidence")
-    assert at.session_state["page"] == "Model evidence"
-    assert "Coming next" not in texts(at)
-    at = go(at, "Stage 2 re-check")
-    assert "Coming next" not in texts(at)
+        assert C.MASKED_LINE in texts(at)
+        keys = [b.key for b in at.button if str(b.key).startswith("go_")]
+        assert keys == ["go_1", "go_2", "go_3", "go_4", "go_5"]
+        for key in keys:
+            at = go(at, "Start here")
+            at.button(key=key).click().run()
+            assert not at.exception
+        assert at.session_state["page"] == "Trust and limits"
 
 
-def test_a11_dashboard_and_detail_content():
-    at = login(new_app())
-    at = go(at, "Dashboard")
-    at.button(key="clock_p7").click().run()                # up to 2020-03-08
-    shown = at.dataframe[0].value
-    shown = shown.data if hasattr(shown, "data") else shown
-    assert shown["Invoice ID"].tolist() == ["1002", "1003", "1001", "1004", "1005", "1006", "1007"]
+def test_a11_invoices_table_and_detail_content():
+    at = app_for("invoice_set", run=True, page="Invoices")
+    shown = frames(at)[0]
+    assert shown["Invoice ID"].tolist() == ["1002", "1003", "1009", "1001", "1004", "1005",
+                                            "1006", "1007", "1008"]
     assert all(str(c).startswith("Customer ") for c in shown["Customer"])
-    assert "the invoice set" in texts(at)
-    at.selectbox(key="dash_pick").set_value("1002")
-    at.button(key="dash_open").click().run()
-    assert at.session_state["page"] == "Invoice detail"
+    assert "Chance of late payment" in shown.columns and "Probability" not in shown.columns
+    at = pick(at, "1002")
     t = texts(at)
-    for s in ["Status: Open; outcome not yet known", "Model: Stage 1, logistic regression",
+    for s in ["Status: Open; outcome not yet known",
+              "Model: Invoice-day check (logistic regression)",
+              "Estimated chance of late payment: **50%, about 5 in 10**",
               "Paid late on 4 of the last 5 invoices", "Payment history", "This invoice",
-              "No notes or dispute data for the invoice set", "chase", C.MEANINGS["chase"]]:
+              "No notes or dispute data for the invoice set", "chase", C.MEANINGS["chase"],
+              INV.WHY_HEADING, "enough payment history"]:
         assert s in t, s
-    at.selectbox(key="detail_pick").set_value("1001").run()
+    assert C.NA_TITLE in t and C.NA_REASONS["no_notes"] in t
+    at = pick(at, "1001")
     t = texts(at)
     assert "750.00 (CAD converted) USD" in t and C.NO_OTHER_FACTOR in t
 
 
-# ---------------------------------------------------------------- A12 clock
+def test_11_why_this_invoice_chart_from_reasons():
+    frame = C.reasons_frame(fake_predict.REASONS_1002 + [{"group": "x", "text": "no weight"}])
+    assert frame["Reason"].tolist() == [r["text"] for r in fake_predict.REASONS_1002]
+    assert frame["Push"].tolist() == [0.9, 0.5, 0.3, 0.1]
+    at = detail("invoice_set", "1002")
+    charts = at.get("vega_lite_chart")
+    assert len(charts) == 1
+    assert INV.WHY_CAPTION in [str(c.value) for c in at.caption]
 
-def test_a12_defaults_and_lower_limit():
-    at = login(new_app())
-    assert at.session_state["stage1_date"] == dt.date(2020, 3, 1)
-    assert at.session_state["stage2_date"] == dt.date(2020, 2, 10)
-    assert at.date_input(key="stage1_picker").proto.min == "2020-03-01"
+
+# ---------------------------------------------------------------- 11.1 dataset lock
+
+def test_11_lock_hides_the_other_dataset_on_every_page():
+    for ds, other in (("invoice_set", "ibm_set"), ("ibm_set", "invoice_set")):
+        at = app_for(ds, run=True)
+        other_ids = IBM_IDS if ds == "invoice_set" else SET1_IDS
+        other_titles = [c["title"] for c in FX.CHARTS[other]]
+        for page in S.PAGES:
+            at = go(at, page)
+            t = page_text(at)
+            assert C.SHOWING[ds] in t and C.SHOWING[other] not in t, (ds, page)
+            assert C.DATASET_NAMES[other] not in t, (ds, page)
+            for i in other_ids:
+                assert not re.search(rf"\b{i}\b", t), (ds, page, i)
+            for title in other_titles:
+                assert title not in t, (ds, page, title)
+        if ds == "invoice_set":
+            for page in ("Today's run", "Evidence and charts", "Trust and limits", "Start here"):
+                t = page_text(go(at, page))
+                assert C.NA_TITLE in t and C.NA_REASONS["no_notes"] in t, page
+
+
+def test_11_switch_resets_the_run_and_activates_the_other_dataset():
+    at = app_for("invoice_set", run=True, page="Invoices")
+    at = pick(at, "1003")
+    assert S.has_run(at.session_state) and "stage1_scores" in at.session_state
+    at.button(key="ds_switch").click().run()
+    assert not at.exception
+    assert at.session_state["dataset"] == "ibm_set"
+    assert not S.has_run(at.session_state)
+    assert "stage1_scores" not in at.session_state and at.session_state["selected_invoice"] is None
+    at = go(at, "Invoices")
+    assert C.NOT_SCORED in page_text(at)
+    at = run_batch(at)
+    at.button(key="ds_switch").click().run()
+    assert at.session_state["dataset"] == "invoice_set" and not S.has_run(at.session_state)
+    assert "ibm_scores" not in at.session_state
+
+
+def test_11_state_lock_and_switch_helpers():
     st = {}
-    S.init_dates(st, dt.date(2020, 3, 1), None)
-    assert not S.set_stage1_date(st, dt.date(2020, 2, 28))
-    assert st["stage1_date"] == dt.date(2020, 3, 1)
-    assert not S.shift_stage1_date(st, -1) and st["stage1_date"] == dt.date(2020, 3, 1)
-    assert S.shift_stage1_date(st, 7) and st["stage1_date"] == dt.date(2020, 3, 8)
-    S.reset_stage1_date(st)
-    assert st["stage1_date"] == dt.date(2020, 3, 1)
+    S.init(st)
+    assert st["dataset"] is None and st["today"] == dt.date.today()
+    S.lock_dataset(st, "ibm_set")
+    st["run_log"] = [{"x": 1}]
+    st["ibm_scores"] = {}
+    assert S.switch_dataset(st) == "invoice_set"
+    assert st["run_log"] == [] and "ibm_scores" not in st and st["page"] == "Start here"
+    with pytest.raises(ValueError):
+        S.lock_dataset(st, "both")
 
 
-def test_a12_two_sessions_are_separate():
-    a, b = login(new_app()), login(new_app())
-    a.button(key="clock_p7").click().run()
-    a.button(key="clock_p1").click().run()
-    a.session_state["drafts_used"] = 3
-    a.run()
-    b.run()
-    assert a.session_state["stage1_date"] == dt.date(2020, 3, 9)
-    assert b.session_state["stage1_date"] == dt.date(2020, 3, 1)
-    assert b.session_state["drafts_used"] == 0
-    assert "Drafts left this session: 2" in [c.value for c in a.sidebar.caption]
-    assert "Drafts left this session: 5" in [c.value for c in b.sidebar.caption]
-    a.button(key="clock_reset").click().run()
-    assert a.session_state["stage1_date"] == dt.date(2020, 3, 1)
+# ---------------------------------------------------------------- 11.2 replay
+
+def test_11_replay_invoice_set_dates_shift_scores_do_not():
+    d = data()
+    today = dt.date(2026, 11, 29)
+    scores, _ = C.score_stage1(d["stage1_rows"])
+    g = d["fairness"]["stage1"]["groups"]
+    df = C.invoice_set_table(d["stage1_view"], scores, today, 0.059, 0.141, d["cad_to_usd"], g)
+    plain = C.stage1_table(d["stage1_view"], scores, dt.date.max, 0.059, 0.141, d["cad_to_usd"], g)
+    assert set(df["shown_posting"]) == {today}
+    for _, r in df.iterrows():
+        assert (r["shown_due"] - r["shown_posting"]).days == (r["due_date"] - r["posting_date"]).days
+        assert r["shift_days"] == (today - r["posting_date"]).days
+    assert df.set_index("invoice_id")["probability"].equals(
+        plain.set_index("invoice_id").loc[df["invoice_id"], "probability"])
+    assert dict(zip(df["invoice_id"], df["due_text"]))["1002"] == "14 days until due"
+    # the model's inputs are the untouched rows: the scorer saw the real posting dates
+    assert pd.to_datetime(d["stage1_rows"]["invoice_date"]).dt.year.eq(2020).all()
+
+
+def test_11_replay_ibm_set_check_is_today_and_invoice_day_score_is_earlier():
+    d = data()
+    today = dt.date(2026, 11, 29)
+    rows = C.ibm_rows(d)
+    df = C.ibm_table(rows, fake_predict.PROBS_A, fake_predict.PROBS_B, today, 0.3, 0.5,
+                     d["thresholds"], d["fairness"])
+    assert set(df["shown_check"]) == {today}
+    assert df["invoice_id"].tolist() == ["2001", "2003", "2002"]
+    for _, r in df.iterrows():
+        assert (r["shown_due"] - today).days == (r["due_date"] - r["stage2_date"]).days == 10
+        assert (r["shown_due"] - r["shown_invoice"]).days == (r["due_date"] - r["invoice_date"]).days
+        assert r["days_ago"] == (r["stage2_date"] - r["invoice_date"]).days
+    assert dict(zip(df["invoice_id"], df["move"])) == {"2001": "Moved up a band",
+                                                       "2003": "Moved up a band",
+                                                       "2002": "Moved down a band"}
+    assert df.set_index("invoice_id").loc["2001", "probability"] == pytest.approx(0.62)
+    # dates inside a note's text move with the invoice
+    assert C.shift_iso_dates("will pay on 2013-07-30.", 10) == "will pay on 2013-08-09."
+    n = C.shift_notes([{"note_date": "2013-07-20", "note_text": "on 2013-07-30"}], 3)
+    assert n == [{"note_date": "2013-07-23", "note_text": "on 2013-08-02"}]
+
+
+def test_11_replay_banner_verbatim_on_run_invoices_and_detail():
+    assert C.REPLAY_BANNER["invoice_set"] == (
+        "Demo replay: each open invoice is shown as if it was created today. Its due date moves "
+        "by the same number of days, so its payment terms don't change. The model's inputs come "
+        "from the invoice's real dates, so the scores are exactly what they were on the real date.")
+    assert C.REPLAY_BANNER["ibm_set"] == (
+        "Demo replay: each invoice is shown as if its 10-day check is today. Its invoice date, due "
+        "date and notes move by the same number of days. The scores are exactly what they were on "
+        "the real dates.")
+    for ds in S.DATASET_KEYS:
+        at = app_for(ds, page="Today's run")
+        assert C.REPLAY_BANNER[ds] in [str(i.value) for i in at.info]
+        at = run_batch(at)
+        at = go(at, "Invoices")                              # the table and the detail
+        assert C.REPLAY_BANNER[ds] in [str(i.value) for i in at.info]
+        assert any(INV.WHY_HEADING in str(m.value) for m in at.markdown)
+
+
+def _real_dates(r: dict) -> list[str]:
+    out = []
+    for v in r.values():
+        d = pd.Timestamp(v).date()
+        out += [d.isoformat(), f"{d:%b %d, %Y}"]
+    return out
+
+
+def test_11_original_dates_only_inside_the_collapsed_section():
+    cases = {"invoice_set": ("1002", {"posting": "2020-03-01", "due": "2020-03-15"}),
+             "ibm_set": ("2001", {"invoice": "2020-01-20", "check": "2020-02-10", "due": "2020-02-20"})}
+    for ds, (inv, real) in cases.items():
+        at = detail(ds, inv)
+        reals = _real_dates(real)
+        vis = "\n".join(v for _, v in _visible(at))
+        tables = "\n".join(f.to_csv() for f in frames(at))
+        for x in reals:
+            assert x not in vis and x not in tables, (ds, x)
+        inside = "\n".join(v for _, v in _in_expander(at, C.ORIGINAL_DATES))
+        assert all(f"{pd.Timestamp(v):%b %d, %Y}" in inside for v in real.values()), (ds, inside)
+        exp = [e for e in at.expander if e.label == C.ORIGINAL_DATES]
+        assert len(exp) == 1 and not exp[0].proto.expanded
+        today = at.session_state["today"]
+        assert f"{today:%b %d, %Y}" in vis
+
+
+def test_11_not_scored_before_the_run_and_run_log_after():
+    for ds, n, late in (("invoice_set", 9, 5), ("ibm_set", 3, 2)):
+        at = app_for(ds, page="Invoices")
+        t = page_text(at)
+        assert C.NOT_SCORED in t
+        assert set(frames(at)[0]["Status"]) == {C.NOT_SCORED}
+        assert not [c for c in fake_predict.CALLS if c[0] in ("stage1", "model_a", "model_b")] \
+            or ds == "ibm_set"
+        at = go(at, "Today's run")
+        assert C.NOT_SCORED in page_text(at) and at.button(key="run_btn").disabled is False
+        at.button(key="run_btn").click().run()
+        log = at.session_state["run_log"]
+        assert len(log) == 1 and log[0]["scored"] == n and log[0]["likely_late"] == late
+        line = f"{n} invoices scored · {late} Likely late"
+        assert any(line in str(m.value) for m in at.markdown), line
+        assert at.button(key="run_btn").disabled
+        assert C.NOT_SCORED not in page_text(go(at, "Invoices"))
+
+
+def test_11_due_on_receipt_never_chase_never_a_draft():
+    df = C.current_table({"dataset": "invoice_set", "cutoffs": {"medium": 0.059, "high": 0.141},
+                          "today": dt.date(2026, 11, 29)}, data())
+    r = df[df["invoice_id"] == "1009"].iloc[0]
+    assert r["band"] == "high" and bool(r["due_on_receipt"])     # kept in the counts
+    assert r["label"] == "Due on receipt: no time for early action" and r["action"] == "monitor"
+    assert df[df["due_on_receipt"]]["invoice_id"].tolist() == ["1009"]
+    assert C.summary(df)["high"]["count"] == 5
+    at = detail("invoice_set", "1009")
+    assert not [b for b in at.button if b.key == "draft_btn"]
+    assert f"{C.DUE_ON_RECEIPT}: no reminder is offered." in texts(at)
+    shown = frames(at)[0].set_index("Invoice ID")
+    assert shown.loc["1009", "Label"] == C.DUE_ON_RECEIPT and shown.loc["1009", "Action"] == "monitor"
+
+
+# ---------------------------------------------------------------- 11.8 plain words
+
+def test_11_no_raw_column_name_on_any_screen(env):
+    assert {"hist_group", "business_code", "country_code", "customer_key", "invoice_id",
+            "posting_date", "stage2_date"} <= set(C.RAW_COLUMNS)
+    assert C.plain("Groups: business_code CA02, hist_group none") == \
+        "Groups: business unit CA02, payment history: none"
+    assert C.about_in_10(0.72) == "about 7 in 10" and C.chance_text(0.72) == "72%, about 7 in 10"
+    for with_test_file in (False, True):
+        if with_test_file:
+            FX.write_evaluation(env / "evaluation" / "metrics.json")
+        for ds, inv in (("invoice_set", "1002"), ("ibm_set", "2001")):
+            at = app_for(ds, run=True)
+            for page in S.PAGES:
+                at = go(at, page)
+                if page == "Invoices":
+                    at = pick(at, inv)
+                t = page_text(at)
+                found = [c for c in C.RAW_COLUMNS if c in t]
+                assert found == [], (ds, page, with_test_file, found)
 
 
 # ---------------------------------------------------------------- A18 capacity
@@ -306,10 +580,8 @@ def test_a12_two_sessions_are_separate():
 def test_a18_capacity_highlights_first_n():
     assert C.capacity_mask(8, 3) == [True, True, True] + [False] * 5
     assert C.capacity_mask(2, 3) == [True, True]
-    at = login(new_app())
-    at = go(at, "Dashboard")
+    at = app_for("invoice_set", run=True, page="Invoices")
     assert at.number_input(key="capacity").value == 10
-    at.button(key="clock_p7").click().run()
     at.number_input(key="capacity").set_value(3).run()
     assert not at.exception
     assert "the first 3 invoices in priority order" in texts(at)
@@ -317,17 +589,8 @@ def test_a18_capacity_highlights_first_n():
 
 # ---------------------------------------------------------------- A9 (button part): Draft panel
 
-def _open_detail(at, invoice_id):
-    at = go(at, "Dashboard")
-    at.button(key="clock_p7").click().run()
-    at.selectbox(key="dash_pick").set_value(invoice_id)
-    at.button(key="dash_open").click().run()
-    assert not at.exception
-    return at
-
-
 def test_a9_draft_panel_approve_logs_and_counts(env):
-    at = _open_detail(login(new_app()), "1002")
+    at = detail("invoice_set", "1002")
     assert "Dispute status not available for the invoice set; check before approving" in texts(at)
     at.button(key="draft_btn").click().run()
     assert not at.exception
@@ -348,36 +611,37 @@ def test_a9_draft_panel_approve_logs_and_counts(env):
 
 
 def test_a9_no_draft_unless_high_chase_and_cap():
-    at = _open_detail(login(new_app()), "1003")            # high, review
+    at = detail("invoice_set", "1003")                        # high, review
     assert len([b for b in at.button if b.key == "draft_btn"]) == 0
-    at.selectbox(key="detail_pick").set_value("1005").run()  # medium, monitor
+    at = pick(at, "1005")                                     # medium, monitor
     assert len([b for b in at.button if b.key == "draft_btn"]) == 0
-    at.selectbox(key="detail_pick").set_value("1002").run()
+    at = pick(at, "1002")
     at.session_state["drafts_used"] = 5
     at.run()
     assert at.button(key="draft_btn").disabled
     assert "Draft limit reached" in texts(at)
 
 
-# ---------------------------------------------------------------- A16 evidence from files
+def test_a9_draft_uses_the_due_date_shown_on_screen():
+    at = detail("invoice_set", "1002")
+    at.button(key="draft_btn").click().run()
+    shown_due = at.session_state["today"] + dt.timedelta(days=14)
+    text = at.session_state["draft_text"]
+    assert "2020-03-15" not in text and "Mar 15, 2020" not in text
+    assert str(shown_due.year) in text
 
-from app.screens import model_evidence as ME  # noqa: E402
+
+# ---------------------------------------------------------------- A16 evidence from files
 
 M = FX.METRICS
 
 
-def page_text(at: AppTest) -> str:
-    """Every text element plus every cell of every table on the page."""
-    parts = [texts(at)] + [str(e.value) for e in at.text]
-    for d in at.dataframe:
-        v = d.value
-        v = v.data if hasattr(v, "data") else v
-        parts.append(v.to_csv(index=False))
-    return "\n".join(parts)
+def evidence_page(ds: str = "invoice_set") -> AppTest:
+    return app_for(ds, page="Evidence and charts")
 
 
-def evidence_page() -> AppTest:
-    return go(login(new_app()), "Model evidence")
+def evidence_text(*datasets) -> str:
+    return "\n".join(page_text(evidence_page(ds)) for ds in (datasets or S.DATASET_KEYS))
 
 
 def cells(df, measure, col):
@@ -466,29 +730,37 @@ def test_a16_small_sample_exactly_under_30():
 
 
 def test_a16_page_shows_file_figures_and_labels():
-    at = evidence_page()
-    t = page_text(at)
-    assert not at.exception
-    for s in [ME.VALIDATION_LABEL, ME.TEST_WAITING, ME.OPEN_FORECAST, ME.DISCLOSURE,
-              ME.worked_capture(M["stage1"]), ME.worked_capture(M["model_b"]),
-              ME.worked_capture(M["model_a"]), ME.practical_line(M["b_vs_a"], 121),
-              ME.calibration_line(M["stage1"]), ME.choice_line(M),
+    s1, ibm = page_text(evidence_page("invoice_set")), page_text(evidence_page("ibm_set"))
+    for t in (s1, ibm):
+        for s in [ME.VALIDATION_LABEL, ME.TEST_WAITING, ME.OPEN_FORECAST, ME.NAMES_LINE,
+                  "Test-set status: waiting for the Evaluator"]:
+            assert s in t, s
+        assert ME.DISCLOSURE not in t                     # one dataset at a time (11.1)
+        assert "of chased invoices will be late" not in t
+    for s in [ME.worked_capture(M["stage1"]), ME.calibration_line(M["stage1"]), ME.choice_line(M),
               "0.812", "0.790", "0.543", "0.501", "65.0%", "61.2%", "52.0%", "14.1% vs 16.0%",
-              "500 (80 late)", "121 (50 late)", "0.770", "-0.012 to +0.051", "1,000 resamples",
-              "5 (fixture fold, training period)", "4 (fixture fold B)", "fixture fold",
-              "fixture period stage1_logistic", "fixture limitation model_b_logistic",
-              "bundle_sha256: ffffffff", "Stage 1 logistic regression", "Stage 2 Model A (history only)",
-              "Stage 2 Model B (history plus notes)", "0.141"]:
-        assert s in t, s
+              "500 (80 late)", "5 (fixture fold, training period)", "fixture period stage1_logistic",
+              "bundle_sha256: ffffffff", "Stage 1 logistic regression", "0.141"]:
+        assert s in s1, s
+    for s in [ME.worked_capture(M["model_b"]), ME.worked_capture(M["model_a"]),
+              ME.practical_line(M["b_vs_a"], 121), "121 (50 late)", "0.770", "-0.012 to +0.051",
+              "1,000 resamples", "4 (fixture fold B)", "fixture limitation model_b_logistic",
+              "Stage 2 Model A (history only)", "Stage 2 Model B (history plus notes)", R.UPPER_BOUND]:
+        assert s in ibm, s
+    # nothing of the other dataset's evidence
+    assert "121 (50 late)" not in s1 and ME.choice_line(M) not in ibm and "500 (80 late)" not in ibm
     # "not statistically reliable" appears exactly on the two lines whose interval includes zero
-    bva = next(d for d in at.dataframe if "Reading" in getattr(d.value, "data", d.value).columns)
-    readings = getattr(bva.value, "data", bva.value)["Reading"].tolist()
-    assert readings == [ME.NOT_RELIABLE, ME.INTERVAL_EXCLUDES_ZERO, ME.NOT_RELIABLE]
+    at = evidence_page("ibm_set")
+    bva = next(d for d in frames(at) if "Reading" in d.columns)
+    assert bva["Reading"].tolist() == [ME.NOT_RELIABLE, ME.INTERVAL_EXCLUDES_ZERO, ME.NOT_RELIABLE]
     assert ME.choice_line(M) == ("Why the app uses logistic regression (D-119): averaged over the "
                                  "validation folds it catches 61.2% of late invoices in the riskiest "
                                  "20%, against 60.1% for XGBoost, and it gives one probability per invoice.")
-    assert "of chased invoices will be late" not in t
-    assert "Test-set status: waiting for the Evaluator" in t
+    # the evidence tables sit under the collapsed "Technical details for reviewers" expander
+    exp = [e for e in at.expander if e.label == C.TECH_DETAILS]
+    assert len(exp) == 1 and not exp[0].proto.expanded
+    inside = "\n".join(v for _, v in _in_expander(at, C.TECH_DETAILS))
+    assert ME.practical_line(M["b_vs_a"], 121) in inside
 
 
 def test_a16_test_step_uses_evaluator_file_when_present(env):
@@ -497,7 +769,7 @@ def test_a16_test_step_uses_evaluator_file_when_present(env):
     path = env / "evaluation" / "metrics.json"
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps({"stage1": {"auc": 0.7777}}), encoding="utf-8")
-    at = evidence_page()
+    at = evidence_page("invoice_set")
     t = page_text(at)
     assert not at.exception
     assert ME.TEST_INCOMPLETE in t and ME.TEST_WAITING in t
@@ -509,137 +781,174 @@ def test_a16_page_without_metrics_file(tmp_path, monkeypatch):
     d = FX.write_fixture_dir(tmp_path / "nometrics")
     (d / "metrics.json").unlink()
     monkeypatch.setenv("APP_DATA_DIR", str(d))
-    at = evidence_page()
-    assert "Validation figures are not loaded yet" in page_text(at)
+    for ds in S.DATASET_KEYS:
+        assert "Validation figures are not loaded yet" in page_text(evidence_page(ds))
 
 
-def test_screens_do_not_import_metrics():
-    for f in (ROOT / "app" / "screens").glob("*.py"):
-        src = f.read_text()
-        assert "sklearn" not in src, f
-    assert "sklearn" not in (ROOT / "app" / "streamlit_app.py").read_text()
+# ---------------------------------------------------------------- 11.6 charts
+
+def test_11_charts_page_shows_every_chart_with_its_three_texts():
+    for ds in S.DATASET_KEYS:
+        at = evidence_page(ds)
+        t = page_text(at)
+        subheads = [str(s.value) for s in at.subheader]
+        for c in FX.CHARTS[ds]:
+            assert c["title"] in subheads, c["title"]
+            assert c["how_to_read"] in t and c["business_meaning"] in t
+        assert t.count("**How to read it**") == len(FX.CHARTS[ds])
+        assert t.count("**What it means for the business**") == len(FX.CHARTS[ds])
+        assert len(at.get("image")) == len(FX.CHARTS[ds])
+        vis = [v for _, v in _visible(at)]
+        assert all(c["title"] in vis for c in FX.CHARTS[ds])        # outside the expander
+    assert C.STAGE2_SYNTHETIC in "\n".join(v for _, v in _visible(evidence_page("ibm_set")))
+    t = page_text(evidence_page("invoice_set"))
+    assert C.NA_TITLE in t                                          # chart (6) does not apply
 
 
-# ---------------------------------------------------------------- A15 Stage 2 side by side (T-019)
-
-def stage2_page(date=None) -> AppTest:
-    at = login(new_app())
-    if date is not None:
-        at.session_state["stage2_date"] = date
-        at.session_state["stage2_picker"] = date
-    return go(at, "Stage 2 re-check")
+def test_11_charts_missing_file_warns(tmp_path, monkeypatch):
+    d = FX.write_fixture_dir(tmp_path / "nocharts")
+    (d / "charts" / "charts.json").unlink()
+    monkeypatch.setenv("APP_DATA_DIR", str(d))
+    assert "charts are not available" in page_text(evidence_page("invoice_set"))
 
 
-def frames(at: AppTest) -> list[pd.DataFrame]:
-    out = []
-    for d in at.dataframe:
-        v = d.value
-        out.append(v.data if hasattr(v, "data") else v)
-    return out
+REAL_EVAL = ROOT / "reports" / "evaluation" / "metrics.json"
+REAL_CHARTS = ROOT / "app" / "data" / "charts" / "charts.json"
 
 
-def test_a15_queue_test_period_only_with_history_only_probability():
-    at = stage2_page()
+@pytest.mark.skipif(not (REAL_EVAL.exists() and REAL_CHARTS.exists()),
+                    reason="real charts.json or Evaluator file not present")
+def test_11_real_chart_titles_equal_the_evaluator_file():
+    """Spec 11.9: the test figures in the chart titles equal reports/evaluation/metrics.json."""
+    ev = json.loads(REAL_EVAL.read_text())
+    charts = json.loads(REAL_CHARTS.read_text())
+    for ds, key in (("invoice_set", "stage1"), ("ibm_set", "model_b")):
+        m = ev[key]
+        titles = {Path(c["file"]).stem.replace(f"{ds}_", ""): c["title"] for c in charts[ds]}
+        for c in charts[ds]:
+            assert c["title"] and c["how_to_read"] and c["business_meaning"], c["file"]
+        top = m["top20"]
+        assert f"{int(top['late_in_top20']):,} of the {int(top['late_total']):,} late" in titles["gains"]
+        hc = m["high_counts"]
+        assert f"flags {int(hc['flagged']):,} invoices and {int(hc['late_flagged']):,} of them" in \
+            titles["confusion"]
+        assert f"{m['precision_high']:.0%}" in titles["confusion"]
+        assert f"{m['mean_predicted']:.1%} estimated, {m['actual_late_rate']:.1%} actual" in \
+            titles["calibration"]
+    ba = next(c["title"] for c in charts["ibm_set"] if c["file"] == "ibm_before_after.png")
+    lc = ev["b_vs_a"]["late_caught"]
+    assert f"from {ev['model_a']['auc']:.2f} to {ev['model_b']['auc']:.2f}" in ba
+    assert f"from {lc['a']} to {lc['b']} of {ev['model_b']['late']}" in ba
+    n = len(ev["fairness"]["stage1"]["review"])
+    fair = next(c["title"] for c in charts["invoice_set"] if c["file"] == "invoice_set_fairness.png")
+    assert fair.startswith(f"{n} of ")
+
+
+# ---------------------------------------------------------------- A15 IBM-set detail (10-day check)
+
+def test_a15_table_test_period_only_with_both_scores():
+    at = app_for("ibm_set", run=True, page="Invoices")
     q = frames(at)[0]
-    # default Stage 2 date: earliest test-period Stage 2 date (2020-02-10); the training-period
-    # invoice 2000 (Stage 2 date 2013-03-21, earlier) is never shown (D-137)
-    assert at.session_state["stage2_date"] == dt.date(2020, 2, 10)
-    assert q["Invoice ID"].tolist() == ["2001"]
-    assert list(q.columns) == ["Customer", "Invoice ID", "Due date", "Stage 2 date",
-                               "History only probability", "Status"]
-    assert q["History only probability"].tolist() == [0.45]
-    assert set(q["Status"]) == {"Re-check due; unpaid on its Stage 2 date"}
-    at = stage2_page(dt.date(2020, 3, 1))
-    q = frames(at)[0]
+    # only test-period invoices (D-137): the training-period invoice 2000 is never shown
     assert q["Invoice ID"].tolist() == ["2001", "2003", "2002"]
-    assert q["History only probability"].tolist() == [0.45, 0.35, 0.55]
+    assert list(q.columns) == ["Customer", "Invoice ID", "Invoice date", "10-day check", "Due date",
+                               "Days until due", "Amount (currency not stated)",
+                               "Invoice-day chance", "Today's chance", "Change",
+                               "Exposure (amount × probability)", "Label", "Action"]
+    assert q["Invoice-day chance"].tolist() == ["45%, about 5 in 10", "35%, about 4 in 10",
+                                                "55%, about 6 in 10"]
+    assert q["Today's chance"].tolist() == ["62%, about 6 in 10", "80%, about 8 in 10",
+                                            "40%, about 4 in 10"]
+    assert set(q["10-day check"]) == {at.session_state["today"]}
+    assert set(q["Days until due"]) == {"10 days until due"}
     assert all(str(c).startswith("Customer ") for c in q["Customer"])
+    assert "USD" not in q.to_csv()
 
 
-def test_a15_side_by_side_same_invoice_dates_lines_and_label():
-    at = stage2_page()
-    sbs = frames(at)[1].set_index("")
-    assert list(sbs.columns) == ["History only", "History plus notes"]
-    assert sbs.loc["Invoice ID"].tolist() == ["2001", "2001"]
-    assert sbs.loc["Assessed", "History only"] == "as of the invoice date (2020-01-20)"
-    assert sbs.loc["Assessed", "History plus notes"] == "on the Stage 2 date (2020-02-10)"
-    assert sbs.loc["Probability"].tolist() == ["0.450", "0.620"]
+def test_a15_today_run_moves_and_before_after_counts():
+    at = app_for("ibm_set", run=True)
+    metrics = {m.label: str(m.value) for m in at.metric}
+    assert metrics["Moved up a band"] == "2" and metrics["Moved down a band"] == "1"
+    assert metrics["Same band"] == "0"
+    ba = next(f for f in frames(at) if "Label" in f.columns).set_index("Label")
+    assert ba.loc["Likely late"].tolist() == [1, 2] and ba.loc["Watch"].tolist() == [2, 1]
+    assert "Estimated late-payment exposure (currency not stated)" in metrics
+    assert C.STAGE2_SYNTHETIC in texts(at)
+
+
+def test_a15_detail_same_invoice_lines_and_labels():
+    at = detail("ibm_set", "2001")
+    sbs = next(f for f in frames(at) if INV.COL_A in f.columns).set_index("")
+    assert list(sbs.columns) == [INV.COL_A, INV.COL_B]
+    assert sbs.loc["Chance of late payment"].tolist() == ["45%, about 5 in 10", "62%, about 6 in 10"]
     assert sbs.loc["Label"].tolist() == ["Watch", "Likely late"]
     # D-102 with each model's own table: country 406 is OK for Model B -> chase
     assert sbs.loc["Action"].tolist() == ["monitor", "chase"]
     assert sbs.loc["Exposure (amount × probability)"].tolist() == [
         "540.00 (currency not stated)", "744.00 (currency not stated)"]
+    assert sbs.loc["Assessed", INV.COL_A] == "scored on its invoice day, 21 days ago"
     t = page_text(at)
     assert "Both scores are for the same IBM-set invoice, never the invoice set." in t
     assert R.WRONG_WAY == ("Notes can move a single invoice's score the wrong way; on the evidence "
                            "page, the gain from notes is not statistically reliable.")
-    assert R.WRONG_WAY_SHORT == "Notes can move a single invoice's score the wrong way."
     shown = [str(w.value) for w in at.warning]
     assert (R.WRONG_WAY in shown) == R.gain_not_reliable(ME.load_metrics())
     assert sum("the wrong way" in x for x in shown + [str(c.value) for c in at.caption]) == 1
     assert "What changed" in t and R.YES_HEADING in t and R.MOVED_HEADING in t
     assert R.MOVED_CAPTION in [str(c.value) for c in at.caption]
-    assert "Only the note signals that read yes" not in t
-    assert R.UPPER_BOUND == ("Upper bound: the value of knowing early that a dispute was logged, "
-                             "read by a near-perfect rules-based reader. Validation on the "
-                             "training period.")
-    assert R.UPPER_BOUND in t
-    assert "What-if (hypothetical)" in t
-    assert "USD" not in "\n".join(f.to_csv() for f in frames(at)[:2])
+    assert C.STAGE2_SYNTHETIC in [str(c.value) for c in at.caption]
     for banned in ("customer_key", "aaaaaaaaaaaaaaaa", "disputed", "Disputed"):
         assert banned not in t
-    assert ("model_b", 1) in fake_predict.CALLS
+    assert ("model_b", 3) in fake_predict.CALLS
 
 
-def test_a15_notes_labelled_and_this_invoice_first():
-    at = stage2_page()
+def test_a15_notes_labelled_shifted_and_this_invoice_first():
+    at = detail("ibm_set", "2001")
     md = [str(e.value) for e in at.markdown]
     caps = [str(e.value) for e in at.caption]
-    note_bodies = [m for m in md if "Customer asked for the PO number." in m or "Account review call held." in m]
-    assert len(note_bodies) == 2
-    assert "this invoice" in note_bodies[0] and "customer account" in note_bodies[1]
+    bodies = [m for m in md if "Customer asked for the PO number." in m or "Account review call held." in m]
+    assert len(bodies) == 2
+    assert "this invoice" in bodies[0] and "customer account" in bodies[1]
     assert caps.count("Synthetic note, anchored to a real dispute event") == 2
+    # note 2020-02-01 on an invoice whose real 10-day date is 2020-02-10: 9 days before today
+    shown = at.session_state["today"] - dt.timedelta(days=9)
+    assert bodies[0].startswith(f"**{shown.isoformat()}**")
+    assert "2020-02-01" not in "\n".join(md)
     assert "Missing PO or contact: yes" in page_text(at)
     assert "A missing PO or contact detail was noted" in page_text(at)
-    sig = frames(at)[2]
+    sig = next(f for f in frames(at) if "Signal" in f.columns)
     assert dict(zip(sig["Signal"], sig["Read from the notes"])) == {
         "Open dispute": "no", "Missing PO or contact": "yes", "Promise to pay": "no", "Escalation": "no"}
 
 
 def test_a15_signals_not_available_without_notes():
-    at = stage2_page(dt.date(2020, 3, 1))
-    at.selectbox(key="s2_pick").set_value("2002").run()
-    assert not at.exception
-    sig = frames(at)[2]
+    at = detail("ibm_set", "2002")
+    sig = next(f for f in frames(at) if "Signal" in f.columns)
     assert set(sig["Read from the notes"]) == {"not available"}
     assert "No notes for this invoice or its account" in page_text(at)
-    # wrong way for this invoice: notes lower the score
-    sbs = frames(at)[1].set_index("")
-    assert sbs.loc["Probability"].tolist() == ["0.550", "0.400"]
+    sbs = next(f for f in frames(at) if INV.COL_A in f.columns).set_index("")
+    assert sbs.loc["Chance of late payment"].tolist() == ["55%, about 6 in 10", "40%, about 4 in 10"]
 
 
-def test_a15_model_b_scored_once_per_invoice_per_session():
-    at = stage2_page(dt.date(2020, 3, 1))
-    at.selectbox(key="s2_pick").set_value("2001").run()
-    at.selectbox(key="s2_pick").set_value("2002").run()
-    at.selectbox(key="s2_pick").set_value("2001").run()
-    b_calls = [c for c in fake_predict.CALLS if c[0] == "model_b"]
-    assert len(b_calls) == len(set(at.session_state["stage2_b"].keys())) == 2
+def test_a15_scored_once_per_session():
+    at = detail("ibm_set", "2001")
+    at = pick(at, "2002")
+    at = pick(at, "2001")
+    assert [c for c in fake_predict.CALLS if c[0] == "model_b"] == [("model_b", 3)]
     assert [c for c in fake_predict.CALLS if c[0] == "model_a"] == [("model_a", 3)]
 
 
 def test_a15_draft_follows_notes_action_and_open_dispute_refusal():
-    at = stage2_page(dt.date(2020, 3, 1))
-    at.selectbox(key="s2_pick").set_value("2001").run()
+    at = detail("ibm_set", "2001")
     assert at.button(key="s2_draft_btn")
     at.button(key="s2_draft_btn").click().run()
     assert not at.exception
     assert at.session_state["drafts_used"] == 1
     assert "1200.00 (currency not stated)" in at.session_state["draft_text"].replace(",", "")
-    at.selectbox(key="s2_pick").set_value("2003").run()
+    at = pick(at, "2003")
     assert "Open dispute: no reminder" in texts(at)
     assert not [b for b in at.button if b.key == "s2_draft_btn"]
-    at.selectbox(key="s2_pick").set_value("2002").run()     # Watch under History plus notes
+    at = pick(at, "2002")                                     # Watch under History plus notes
     assert not [b for b in at.button if b.key == "s2_draft_btn"]
 
 
@@ -662,10 +971,34 @@ def test_stage2_pure_helpers():
     rows = FX.stage2_rows()
     assert C.stage2_test_rows(rows, {})["invoice_id"].tolist() == ["2001", "2003", "2002"]
     assert C.stage2_test_rows(rows, {"stage2_test_start": "2020-01-21"})["invoice_id"].tolist() == ["2003", "2002"]
-    assert C.load_app_data(str(S.app_data_dir()))["stage2_default"] == dt.date(2020, 2, 10)
 
 
-# ---------------------------------------------------------------- D-140 calibration sentence
+# ---------------------------------------------------------------- 11.7 trust and limits
+
+def test_11_trust_and_limits_page(test_file):
+    s1 = page_text(app_for("invoice_set", page="Trust and limits"))
+    for s in [ME.test_worked_capture(E["stage1"]), *ME.test_cutoff_worked(E["stage1"]),
+              ME.d146_line(E), "Draft only. Nothing is sent. A person approves every message.",
+              "What this cannot do yet", C.NA_REASONS["no_notes"]]:
+        assert s in s1, s
+    ibm = page_text(app_for("ibm_set", page="Trust and limits"))
+    for s in [ME.test_worked_capture(E["model_b"]), ME.test_practical_line(E["b_vs_a"], 200, 80),
+              ME.d145_note(E, M), C.STAGE2_SYNTHETIC, "no group fails the check"]:
+        assert s in ibm, s
+    assert ME.d146_line(E) not in ibm
+
+
+def test_11_trust_page_without_test_file():
+    assert "Test-set results: waiting for the Evaluator." in page_text(
+        app_for("invoice_set", page="Trust and limits"))
+
+
+def test_screens_do_not_import_metrics():
+    for f in (ROOT / "app" / "screens").glob("*.py"):
+        src = f.read_text()
+        assert "sklearn" not in src, f
+    assert "sklearn" not in (ROOT / "app" / "streamlit_app.py").read_text()
+
 
 def test_d140_calibration_sentence_limits():
     def cal(n, est, act):
@@ -682,37 +1015,22 @@ def test_d140_calibration_sentence_limits():
     assert ME.calibration_table(cal(100, 0.80, 0.70))["Note"].tolist() == [""]     # runs high
     assert "run a little low" not in ME.calibration_line(cal(100, 0.75, 0.80))
     # fixture file: no group qualifies (Model B 0.7-0.8 has 12 invoices)
-    assert "run a little low" not in page_text(evidence_page())
+    assert "run a little low" not in evidence_text()
+
 
 
 # ---------------------------------------------------------------- T-023: review T-022 and QA T-021 fixes
 
-def _visible(at: AppTest) -> list[tuple[str, str]]:
-    """(element type, text) of every element on the main page that is not inside an expander,
-    in page order."""
-    out: list[tuple[str, str]] = []
-
-    def walk(node, in_expander: bool):
-        kids = getattr(node, "children", None)
-        if isinstance(kids, dict):
-            inside = in_expander or getattr(node, "type", "") == "expander"
-            for k in sorted(kids):
-                walk(kids[k], inside)
-            return
-        if not in_expander:
-            out.append((str(getattr(node, "type", "")), str(getattr(node, "value", ""))))
-
-    walk(at.main, False)
-    return out
-
-
-def test_t023_m1_synthetic_caption_in_view_above_every_stage2_result():
-    """Review T-022 M1 (contract 6 rule 8): on the evidence page the caption is rendered outside
-    any expander, directly above the Model B block, the A vs B table and the Model B and Model A
-    calibration tables."""
+def test_t023_m1_synthetic_caption_directly_above_every_stage2_result():
+    """Review T-022 M1 (contract 6 rule 8). Since T-030 the tables sit inside "Technical details
+    for reviewers" (spec 11.6); the caption is still the element directly above the Model B
+    block, the A vs B table and Model B's calibration table, and it is also shown outside the
+    expander at the top of the IBM-set evidence page."""
     assert C.STAGE2_SYNTHETIC == ("Stage 2 figures use synthetic notes anchored to real dispute "
                                   "events; the gain is an upper bound.")
-    vis = _visible(evidence_page())
+    at = evidence_page("ibm_set")
+    assert any(C.STAGE2_SYNTHETIC in v for _, v in _visible(at))
+    vis = _in_expander(at, C.TECH_DETAILS)
     caps = [i for i, (_, v) in enumerate(vis) if C.STAGE2_SYNTHETIC in v]
 
     def first(pred):
@@ -720,7 +1038,7 @@ def test_t023_m1_synthetic_caption_in_view_above_every_stage2_result():
 
     b_block = first(lambda t, v: v == f"**{ME.STAGES['model_b']}**")
     a_block = first(lambda t, v: v == f"**{ME.STAGES['model_a']}**")
-    bva_head = first(lambda t, v: v == "Does Stage 2 add value?")
+    bva_head = first(lambda t, v: v == "Does the 10-day check add value?")
     cal_head = first(lambda t, v: v.startswith("Calibration"))
     cal_b = first(lambda t, v: v.startswith(f"**{ME.STAGES['model_b']}** (fold:"))
     cal_a = first(lambda t, v: v.startswith(f"**{ME.STAGES['model_a']}** (fold:"))
@@ -731,24 +1049,22 @@ def test_t023_m1_synthetic_caption_in_view_above_every_stage2_result():
         assert vis[block - 1][1] == ME.MODEL_A_CAPTION, vis[block - 1]
         assert block - 1 not in caps
     assert any(bva_head < c < cal_head for c in caps)        # above the A vs B table
-    assert C.TAG_ACTUAL in [v for _, v in vis]               # Stage 1 tagged as actual data
+    s1 = _in_expander(evidence_page("invoice_set"), C.TECH_DETAILS)
+    assert C.TAG_ACTUAL in [v for _, v in s1]                # invoice set tagged as actual data
+    assert not [v for _, v in s1 if C.STAGE2_SYNTHETIC in v]
 
 
 def test_t023_m1_whatif_label_says_synthetic_notes_and_names_folds():
-    """Review T-022 M1 and m-R4 on the Stage 2 screen, outside any expander."""
-    at = stage2_page(dt.date(2020, 3, 1))
-    vis = [v for _, v in _visible(at)]
+    """Review T-022 M1 and m-R4: the what-if panel (IBM set, technical details)."""
+    vis = [v for _, v in _in_expander(evidence_page("ibm_set"), C.TECH_DETAILS)]
     label = next(v for v in vis if R.UPPER_BOUND in v)
     assert "synthetic notes" in label.lower()
     assert any("folds 2 to 4, average of 5 note generations" in v for v in vis)
+    assert C.TAG_WHATIF in vis
 
 
 def test_t023_qa_m1_stage1_cad_draft_on_screen_states_cad_amount():
-    at = login(new_app())
-    at.session_state["stage1_date"] = dt.date(2020, 3, 31)
-    at.session_state["stage1_picker"] = dt.date(2020, 3, 31)
-    at.session_state["selected_invoice"] = "1001"
-    at = go(at, "Invoice detail")
+    at = detail("invoice_set", "1001")
     at.button(key="draft_btn").click().run()
     assert not at.exception
     text = at.session_state["draft_text"]
@@ -760,11 +1076,11 @@ def test_t023_qa_m1_stage1_cad_draft_on_screen_states_cad_amount():
 
 
 def test_t023_qa_m2_notes_checked_at_startup(monkeypatch, tmp_path):
-    """Spec 4.7: the notes file is checked when the data loads, before any Stage 2 page."""
+    """Spec 4.7: the notes file is checked when the data loads, before any IBM-set page."""
     monkeypatch.setenv("NOTES_PATH", str(tmp_path / "ok" / "notes_masked.csv"))
     fake_predict.NOTES_LOADED.clear()
-    at = login(new_app())                                     # lands on "Start here"
-    assert at.session_state["page"] == "Start here"
+    at = login(new_app())                                     # before any dataset is locked
+    assert at.session_state["dataset"] is None
     assert fake_predict.NOTES_LOADED == [(str(tmp_path / "ok" / "notes_masked.csv"), "fixture-notes-sha")]
 
     def refuse(path, sha):
@@ -774,11 +1090,54 @@ def test_t023_qa_m2_notes_checked_at_startup(monkeypatch, tmp_path):
     at = login(new_app())
     assert not at.exception
     assert any("Notes file refused at start-up (ValueError)" in str(w.value) for w in at.sidebar.warning)
-    at.session_state["stage2_date"] = dt.date(2020, 3, 1)
-    at.session_state["stage2_picker"] = dt.date(2020, 3, 1)
-    at = go(at, "Stage 2 re-check")
+    at = run_batch(lock(at, "ibm_set"))
+    assert "History plus notes cannot be scored: ValueError." in texts(at)
+    at = go(at, "Invoices")
     assert "History plus notes cannot be scored: ValueError." in texts(at)
     assert not [c for c in fake_predict.CALLS if c[0] == "model_b"]
+    assert at.session_state["run_log"][0]["model"] == C.MODEL_NAMES["model_a"]
+
+
+def test_t023_m_r6_warning_is_visible_on_screen(monkeypatch, tmp_path):
+    import shutil
+    d = tmp_path / "data"
+    shutil.copytree(S.app_data_dir(), d)
+    t = json.loads((d / "thresholds.json").read_text())
+    t.pop("cad_to_usd")
+    (d / "thresholds.json").write_text(json.dumps(t))
+    monkeypatch.setenv("APP_DATA_DIR", str(d))
+    at = app_for("invoice_set", run=True)
+    assert C.WARN_NO_RATE in [str(w.value) for w in at.warning]
+
+
+def test_t023_m_r7_stage1_scores_shared_across_sessions(monkeypatch, tmp_path):
+    """A second session reuses the Stage 1 scores (keyed on the data and model hashes)."""
+    import shutil
+    d = tmp_path / "data"
+    shutil.copytree(S.app_data_dir(), d)
+    rows = pd.read_parquet(d / "stage1_rows.parquet")
+    rows.attrs["t023"] = str(tmp_path)                  # a data file no other test has scored
+    rows.to_parquet(d / "stage1_rows.parquet")
+    monkeypatch.setenv("APP_DATA_DIR", str(d))
+    fake_predict.CALLS.clear()
+    a = app_for("invoice_set", run=True)
+    assert [c for c in fake_predict.CALLS if c[0] == "stage1"] == [("stage1", len(rows))]
+    b = app_for("invoice_set", run=True)                     # a new session
+    assert [c for c in fake_predict.CALLS if c[0] == "stage1"] == [("stage1", len(rows))]
+    assert a.session_state["stage1_scores"]["scored_at"] == b.session_state["stage1_scores"]["scored_at"]
+    assert len(b.session_state["run_log"]) == 1               # each session logs its own run
+
+
+def test_t030_two_sessions_are_separate():
+    a = app_for("invoice_set", run=True)
+    b = app_for("ibm_set")
+    a.session_state["drafts_used"] = 3
+    a.run()
+    b.run()
+    assert a.session_state["dataset"] == "invoice_set" and b.session_state["dataset"] == "ibm_set"
+    assert S.has_run(a.session_state) and not S.has_run(b.session_state)
+    assert "Drafts left this session: 2" in [c.value for c in a.sidebar.caption]
+    assert "Drafts left this session: 5" in [c.value for c in b.sidebar.caption]
 
 
 def test_t023_qa_m5_one_source_for_the_test_period_start():
@@ -822,35 +1181,6 @@ def test_t023_m_r6_missing_currency_or_rate_warns(tmp_path):
     view = C.canonical_stage1(rows2, w)
     assert w == [C.warn_missing_currency(2)] and set(view["currency"].iloc[:2]) == {"USD"}
     assert C.load_app_data(str(S.app_data_dir()))["warnings"] == []
-
-
-def test_t023_m_r6_warning_is_visible_on_screen(monkeypatch, tmp_path):
-    import shutil
-    d = tmp_path / "data"
-    shutil.copytree(S.app_data_dir(), d)
-    t = json.loads((d / "thresholds.json").read_text())
-    t.pop("cad_to_usd")
-    (d / "thresholds.json").write_text(json.dumps(t))
-    monkeypatch.setenv("APP_DATA_DIR", str(d))
-    at = go(login(new_app()), "Dashboard")
-    assert C.WARN_NO_RATE in [str(w.value) for w in at.warning]
-
-
-def test_t023_m_r7_stage1_scores_shared_across_sessions(monkeypatch, tmp_path):
-    """A second session reuses the Stage 1 scores (keyed on the data and model hashes)."""
-    import shutil
-    d = tmp_path / "data"
-    shutil.copytree(S.app_data_dir(), d)
-    rows = pd.read_parquet(d / "stage1_rows.parquet")
-    rows.attrs["t023"] = str(tmp_path)                  # a data file no other test has scored
-    rows.to_parquet(d / "stage1_rows.parquet")
-    monkeypatch.setenv("APP_DATA_DIR", str(d))
-    fake_predict.CALLS.clear()
-    a = go(login(new_app()), "Dashboard")
-    assert [c for c in fake_predict.CALLS if c[0] == "stage1"] == [("stage1", len(rows))]
-    b = go(login(new_app()), "Dashboard")                    # a new session
-    assert [c for c in fake_predict.CALLS if c[0] == "stage1"] == [("stage1", len(rows))]
-    assert a.session_state["stage1_scores"]["scored_at"] == b.session_state["stage1_scores"]["scored_at"]
 
 
 # ---------------------------------------------------------------- T-028 evidence page leads with the test set
@@ -998,29 +1328,35 @@ def test_t028_test_fairness_tables():
 
 
 def test_t028_page_with_test_file(test_file):
-    at = evidence_page()
-    assert not at.exception
-    t = page_text(at)
-    for s in ["done: real outcomes, scored once (Nov 29)", ME.OPEN_FORECAST, ME.TEST_LABEL,
-              ME.VALIDATION_LABEL, ME.TEST_BANNER, ME.DISCLOSURE,
-              ME.test_worked_capture(E["stage1"]), *ME.test_cutoff_worked(E["model_b"]),
-              ME.test_practical_line(E["b_vs_a"], 200, 80), ME.ceiling_line(E),
-              ME.d145_note(E, M), ME.d146_line(E), ME.calibration_line(E["stage1"]),
-              ME.CALIBRATION_LOW_TEXT, ME.xgb_test_line(E), ME.choice_line(M), ME.TEST_STATUS,
-              "64.0% (96 of 150)", "1,002 (150 late)", "0.835", "0.812", "no cut-off",
-              "statistically reliable", "not statistically reliable", "1,000 resamples",
-              "stage1_logistic; bundle_sha256: stag-sha", "fixture IBM test invoices (200; 80 late)",
-              "fixture limitation model_b_logistic", "0.141"]:
-        assert s in t, s
-    assert ME.TEST_WAITING not in t and not at.json
-    # the first results table on the page is the Stage 1 test table
-    first = at.dataframe[0].value
-    first = getattr(first, "data", first)
+    s1_at, ibm_at = evidence_page("invoice_set"), evidence_page("ibm_set")
+    assert not s1_at.exception and not ibm_at.exception
+    s1, ibm = page_text(s1_at), page_text(ibm_at)
+    for t in (s1, ibm):
+        for s in ["done: real outcomes, scored once (Nov 29)", ME.OPEN_FORECAST, ME.TEST_LABEL,
+                  ME.VALIDATION_LABEL, ME.TEST_BANNER, ME.CALIBRATION_LOW_TEXT, ME.TEST_STATUS]:
+            assert s in t, s
+        assert ME.TEST_WAITING not in t and ME.DISCLOSURE not in t
+    for s in [ME.test_worked_capture(E["stage1"]), ME.d146_line(E), ME.calibration_line(E["stage1"]),
+              ME.xgb_test_line(E), ME.choice_line(M), "64.0% (96 of 150)", "1,002 (150 late)",
+              "0.835", "0.812", "no cut-off", "stage1_logistic; bundle_sha256: stag-sha", "0.141",
+              "fixture test invoices (1,002; 150 late)"]:
+        assert s in s1, s
+    for s in [*ME.test_cutoff_worked(E["model_b"]), ME.test_practical_line(E["b_vs_a"], 200, 80),
+              ME.ceiling_line(E), ME.d145_note(E, M), "statistically reliable",
+              "not statistically reliable", "1,000 resamples",
+              "fixture IBM test invoices (200; 80 late)", "fixture limitation model_b_logistic"]:
+        assert s in ibm, s
+    assert ME.d146_line(E) not in ibm and ME.d145_note(E, M) not in s1
+    assert "fixture IBM test invoices" not in s1 and "fixture test invoices (1,002" not in ibm
+    assert not s1_at.json
+    # the first results table in the technical details is the Stage 1 test table
+    first = next(f for f in frames(s1_at) if ME.TEST_LABEL in f.columns)
     assert list(first.columns)[1] == ME.TEST_LABEL and first.iloc[0, 1] == "0.835"
 
 
 def test_t028_captions_in_view_with_test_file(test_file):
-    vis = _visible(evidence_page())
+    at = evidence_page("ibm_set")
+    vis = _in_expander(at, C.TECH_DETAILS)
     caps = [i for i, (_, v) in enumerate(vis) if C.STAGE2_SYNTHETIC in v]
 
     def first(pred):
@@ -1028,7 +1364,7 @@ def test_t028_captions_in_view_with_test_file(test_file):
 
     b_block = first(lambda t, v: v == f"**{ME.STAGES['model_b']}**")
     a_block = first(lambda t, v: v == f"**{ME.STAGES['model_a']}**")
-    bva_head = first(lambda t, v: v == "Does Stage 2 add value?")
+    bva_head = first(lambda t, v: v == "Does the 10-day check add value?")
     cal_head = first(lambda t, v: v.startswith("Calibration"))
     cal_b = first(lambda t, v: v.startswith(f"**{ME.STAGES['model_b']}** (Test set"))
     cal_a = first(lambda t, v: v.startswith(f"**{ME.STAGES['model_a']}** (Test set"))
@@ -1039,15 +1375,16 @@ def test_t028_captions_in_view_with_test_file(test_file):
     for block in (a_block, cal_a, fair_a):
         assert vis[block - 1][1] == ME.MODEL_A_CAPTION, vis[block - 1]
     assert any(bva_head < c < cal_head for c in caps)
-    texts_vis = [v for _, v in vis]
-    assert ME.d146_line(E) in texts_vis and ME.d145_note(E, M) in texts_vis
+    assert ME.d145_note(E, M) in [v for _, v in vis]
+    assert ME.d146_line(E) in [v for _, v in _in_expander(evidence_page("invoice_set"), C.TECH_DETAILS)]
 
 
 def test_t028_page_test_file_without_validation_file(test_file, tmp_path, monkeypatch):
     d = FX.write_fixture_dir(tmp_path / "nometrics")
     (d / "metrics.json").unlink()
     monkeypatch.setenv("APP_DATA_DIR", str(d))
-    at = evidence_page()
+    at = evidence_page("invoice_set")
     assert not at.exception
     t = page_text(at)
     assert "only test-set figures are shown" in t and ME.test_worked_capture(E["stage1"]) in t
+    assert not evidence_page("ibm_set").exception

@@ -1,67 +1,149 @@
-"""Start here (specs/app.md 3.1; business req. 4)."""
+"""Start here: beginner walkthrough and dataset summary (specs/app.md 3.1 and 11.5)."""
 from __future__ import annotations
 
 import streamlit as st
 
+from app import state as S
 from app.screens import common as C
+from app.screens import model_evidence as ME
 
-# Screens that are built; a step whose screen is not built is hidden (3.1).
-BUILT = {"Dashboard", "Invoice detail", "Stage 2 re-check", "Model evidence"}
-
+# Five short steps, no jargon; each "Go" opens the page that shows it (11.5).
 STEPS = [
-    ("Set the demo date", "Use the demo clock in the sidebar. The dashboard shows invoices "
-     "posted on or before that date.", "Dashboard"),
-    ("The dashboard and labels", "See which invoices are Likely late, Watch or Likely on time, "
-     "and the suggested action.", "Dashboard"),
-    ("Open one invoice and read why", "Open an invoice to see the reasons behind its estimate.",
-     "Invoice detail"),
-    ("The Stage 2 re-check", "Compare History only with History plus notes for the same "
-     "IBM-set invoice.", "Stage 2 re-check"),
-    ("The model evidence", "Check how well the models did on validation data, and fairness.",
-     "Model evidence"),
+    ("What today's run does", "Press \"Run today's batch\". The model scores every invoice in "
+     "the batch, in front of you, and writes one line in the run log.", "Today's run"),
+    ("How to read a chance", "Each invoice gets a chance of late payment, such as \"72%, about 7 "
+     "in 10\". It is an estimate, not a guarantee. Invoices are sorted riskiest first.", "Invoices"),
+    ("What the actions mean", "Open an invoice to see its label, the suggested action and why: "
+     "chase, review (check before acting) or monitor. Nothing is ever sent.", "Invoices"),
+    ("Where the proof is", "Charts show how the model did on invoices it never saw while it was "
+     "built, with real outcomes.", "Evidence and charts"),
+    ("What to trust, and what not yet", "Tested once, fairness checked, a person approves every "
+     "message, and what this cannot do yet.", "Trust and limits"),
 ]
+
+LATE_LINE = ("Late means paid more than 3 days after the due date. This definition is fixed in "
+             "this app.")
+INTRO = ("This app looks at unpaid invoices and estimates which ones are likely to be paid late, "
+         "why, and what a collector could consider next. A person decides every action.")
+
+WHY_TWO = {
+    "invoice_set": ("Invoice-day check: early warning",
+                    "Scored on the day the invoice is created, from payment history and the "
+                    "invoice itself. Weeks to act: check the purchase order and contacts, watch "
+                    "the account, plan cash."),
+    "ibm_set": ("10-day check: new information",
+                "Scored ten days before the due date, adding what the customer notes say by then "
+                "(disputes, promises to pay, escalations). Decide: chase, resolve first, or hold."),
+}
+
+# Dataset facts. Counts are read from the app data and the Evaluator's file; the training
+# cut-offs are from the model cards' integrity fields in metrics.json (data_cutoff).
+SUMMARY = {
+    "invoice_set": {
+        "Source": "Public invoice data (a public Kaggle dataset of real business invoices).",
+        "Main fields": "customer (masked), invoice number, amount and currency, posting date, due "
+                       "date, payment terms, business unit, and the customer's payment history "
+                       "(how often and how late earlier invoices were paid).",
+        "What is predicted": "Whether each open invoice will be paid more than 3 days after its "
+                             "due date.",
+        "Masked or synthetic": "Customer names are masked as \"Customer 0001\" and so on. No "
+                               "synthetic data; this set has no customer notes.",
+    },
+    "ibm_set": {
+        "Source": "Public accounts-receivable data (the IBM set), plus synthetic customer notes.",
+        "Main fields": "customer (masked), invoice number, amount (no currency is stated), "
+                       "invoice date, due date, country, payment history, and the customer notes "
+                       "logged up to the 10-day check.",
+        "What is predicted": "Whether each invoice will be paid more than 3 days after its due "
+                             "date, re-checked ten days before it is due.",
+        "Masked or synthetic": "Customer names are masked. The notes are synthetic, anchored to "
+                               "real dispute events, and personal details in them are masked.",
+    },
+}
 
 
 def _go(page: str):
     st.session_state["page"] = page
 
 
-def render(data: dict) -> None:
+def dataset_facts(data: dict, ds: str) -> dict:
+    """Summary card rows for the locked dataset (counts read from the files)."""
+    facts = dict(SUMMARY[ds])
+    ev = ME.load_json(ME.evaluation_path()) or {}
+    if ds == "invoice_set":
+        v = data["stage1_view"]
+        facts["Invoices"] = f"{len(v):,} open invoices, waiting for today's run."
+        facts["Period"] = (f"Open invoices posted from {min(v['posting_date']):%B %Y} to "
+                           f"{max(v['posting_date']):%B %Y} (shown as created today in the demo).")
+        t = ev.get("stage1") or {}
+        tested = (f" It was then tested once on {int(t['invoices']):,} later invoices with known "
+                  f"outcomes." if t.get("invoices") else "")
+        facts["Old and new invoices"] = ("The model learned from invoices dated and paid before "
+                                         "October 2019." + tested + " The open invoices here were "
+                                         "never used to build or test it; their outcome is not known.")
+    else:
+        rows = C.ibm_rows(data)
+        facts["Invoices"] = (f"{len(rows):,} invoices still unpaid ten days before their due date, "
+                             "each with its 10-day check today in the demo.")
+        facts["Period"] = (f"Invoice dates from {rows['invoice_date'].min():%B %Y} to "
+                           f"{rows['invoice_date'].max():%B %Y} (shown with today's dates in the demo).")
+        facts["Old and new invoices"] = ("The model learned from invoices dated and paid before "
+                                         "July 2013. These invoices are newer and were never used "
+                                         "to build it; they were used once to measure it, and "
+                                         "their outcomes are never shown here.")
+    return facts
+
+
+def _walkthrough() -> None:
+    st.subheader("What this app does")
+    st.write(INTRO)
+    st.subheader("What \"late\" means")
+    st.write(LATE_LINE)
+    st.subheader("Two checks on one invoice's timeline")
+    st.markdown(" → ".join(C.TIMELINE))
+
+
+def render_unlocked(data: dict) -> None:
+    """Before a dataset is locked: the welcome and the lock instruction."""
     st.header("Start here")
     st.write(C.MASKED_LINE)
+    st.info("Choose a dataset in the sidebar and press Lock to begin. The app shows one dataset "
+            "at a time.")
+    _walkthrough()
 
-    st.subheader("What is predicted")
-    st.write("Whether an invoice will be paid late.")
-    st.subheader("What counts as late")
-    st.write("Late means paid more than 3 days after the due date. This definition is fixed "
-             "in this app.")
-    st.subheader("When predictions are made")
-    st.write("Stage 1 scores an invoice on its posting date. Stage 2 re-checks it ten days "
-             "before the due date, using notes up to then.")
-    st.subheader("Stage 1 and Stage 2")
-    st.write(f"Stage 1 uses {C.SET1}; Stage 2 uses {C.SET2}. They are different invoices.")
-    st.subheader("How to read a probability")
-    st.write("A probability is an estimate, not a guarantee. Higher means the model sees more "
-             "signs of late payment for this invoice.")
-    st.subheader("Actions")
-    st.markdown("\n".join(f"- **{a}**: {m}" for a, m in C.MEANINGS.items()))
-    st.write("Only Likely late invoices get chase or review. Nothing is sent: a person decides "
-             "and approves every message.")
-    st.subheader("How to read the evidence")
-    st.write("Validation figures come from the training period. Test-set figures, with real "
-             "outcomes, come only from the independent evaluation. Open invoices are a "
-             "forecast only, with no accuracy claim.")
-    st.subheader("Source tags")
-    st.markdown(f"- **{C.TAG_ACTUAL}**: invoices from the public datasets\n"
-                f"- **{C.TAG_SYNTHETIC}**: generated notes, anchored to real dispute events\n"
-                f"- **{C.TAG_WHATIF}**: a scenario, not a measured result")
+
+def render(data: dict, ds: str) -> None:
+    st.header("Start here")
+    st.write(C.MASKED_LINE)
+    st.write(INTRO)
+    st.subheader("What \"late\" means")
+    st.write(LATE_LINE)
+    st.subheader("Where this check sits")
+    st.markdown(C.timeline_md(ds))
+    st.caption(f"This dataset uses the {C.CHECK_NAMES[ds].lower()}.")
 
     st.subheader("Five steps")
-    n = 0
     for i, (title, text, page) in enumerate(STEPS, start=1):
-        if page not in BUILT:
-            continue
-        n += 1
         c1, c2 = st.columns([5, 1])
-        c1.markdown(f"**{n}. {title}**: {text}")
+        c1.markdown(f"**{i}. {title}**: {text}")
         c2.button("Go", key=f"go_{i}", on_click=_go, args=(page,))
+
+    st.subheader("Actions")
+    st.markdown("\n".join(f"- **{a}**: {m}" for a, m in C.MEANINGS.items()))
+    st.caption("Only Likely late invoices get chase or review. Nothing is sent: a person decides "
+               "and approves every message.")
+
+    st.subheader(f"About {C.SET_NAMES[ds]}")
+    with st.container(border=True):
+        for k, v in dataset_facts(data, ds).items():
+            st.markdown(f"**{k}**: {v}")
+
+    st.subheader("Why two checks")
+    left, right = st.columns(2)
+    for col, key in ((left, "invoice_set"), (right, "ibm_set")):
+        title, text = WHY_TWO[key]
+        with col.container(border=True):
+            st.markdown(f"**{title}**" + (" (this dataset)" if key == ds else ""))
+            st.write(text)
+    if ds == "invoice_set":
+        C.na_box(C.NA_REASONS["no_notes"])

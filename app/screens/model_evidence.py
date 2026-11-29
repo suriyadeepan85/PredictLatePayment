@@ -1,4 +1,7 @@
-"""Model evidence (specs/app.md 3.8; business req. 8; D-120).
+"""Model evidence tables (specs/app.md 3.8 and 11.6; business req. 8; D-120).
+
+Since the first UX cut (11.6) these tables sit under "Technical details for reviewers" on the
+Evidence and charts page, filtered to the locked dataset (11.1).
 
 Every figure on this page is read from ``metrics.json`` (spec 2.2),
 ``fairness.json`` (2.1) and ``thresholds.json`` in the app data folder, or from the
@@ -703,8 +706,16 @@ def _test_model_block(evaluation: dict, metrics: dict | None, key: str) -> None:
         st.info(d145_note(evaluation, metrics))
 
 
-def _calibration_tables(source: dict, label: str) -> None:
-    for key in ("stage1", "model_b", "model_a"):
+def _group(title: str):
+    """A bordered group with a bold title. The details sit inside the page's "Technical details
+    for reviewers" expander (11.6), and Streamlit does not nest expanders."""
+    c = st.container(border=True)
+    c.markdown(f"**{title}**")
+    return c
+
+
+def _calibration_tables(source: dict, label: str, keys=("stage1", "model_b", "model_a")) -> None:
+    for key in keys:
         m = source.get(key)
         if not m:
             continue
@@ -714,8 +725,9 @@ def _calibration_tables(source: dict, label: str) -> None:
         st.write(calibration_line(m))
 
 
-def _fairness_tables(fair: dict, label: str) -> None:
-    for key, name in FAIRNESS_TABLES.items():
+def _fairness_tables(fair: dict, label: str, keys=tuple(FAIRNESS_TABLES)) -> None:
+    for key in keys:
+        name = FAIRNESS_TABLES[key]
         f = fair.get(key)
         if not f:
             st.caption(f"{name}: fairness table not loaded yet")
@@ -725,180 +737,192 @@ def _fairness_tables(fair: dict, label: str) -> None:
         _table(fairness_table(f))
 
 
-def _integrity_expanders(metrics: dict) -> None:
+def _integrity_groups(metrics: dict, keys) -> None:
     integrity = metrics.get("integrity") or {}
     names = {**STAGES, "stage1_xgboost": "Stage 1: XGBoost (comparison only)"}
-    for key in ("stage1", "model_a", "model_b", "stage1_xgboost"):
+    for key in keys:
         entry = integrity.get(key)
         if not entry:
             continue
-        with st.expander(names.get(key, key), expanded=key == "stage1"):
-            _table(integrity_rows(entry))
+        with _group(names.get(key, key)):
+            _table(integrity_rows(entry).map(C.plain))
             lims = entry.get("limitations") or []
             if lims:
-                st.markdown("**Limitations**\n" + "\n".join(f"- {x}" for x in lims))
+                st.markdown("**Limitations**\n" + "\n".join(f"- {C.plain(x)}" for x in lims))
 
 
-def render(data: dict) -> None:
-    st.header("Model evidence")
-    st.write(C.MASKED_LINE)
+# Which stored blocks belong to which dataset (11.1: nothing from the other dataset).
+DATASET_KEYS = {"invoice_set": ("stage1",), "ibm_set": ("model_b", "model_a")}
+NAMES_LINE = "In these tables, \"Stage 1\" is the invoice-day check and \"Stage 2\" the 10-day check."
+TEST_INTEGRITY_BY_SET = {"invoice_set": ("outcome_definition", "invoice_set_population", "cutoffs"),
+                         "ibm_set": ("outcome_definition", "ibm_population", "cutoffs", "notes")}
+MODEL_VERSIONS_BY_SET = {"invoice_set": (("stage1", "Stage 1 logistic"), ("stage1_xgboost", "Stage 1 XGBoost")),
+                         "ibm_set": (("model_a", "Model A"), ("model_b", "Model B"), ("ceiling", "Ceiling"))}
+
+
+def test_integrity_rows_for(evaluation: dict, ds: str) -> pd.DataFrame:
+    """The test integrity fields and model versions of one dataset, in plain words."""
+    ig = evaluation.get("integrity") or {}
+    labels = dict(TEST_INTEGRITY_FIELDS)
+    rows = [{"Item": labels[k], "Value": C.plain(ig[k])} for k in TEST_INTEGRITY_BY_SET[ds] if k in ig]
+    for key, name in MODEL_VERSIONS_BY_SET[ds]:
+        mv = (evaluation.get(key) or {}).get("model_version") or {}
+        if mv.get("bundle_sha256"):
+            rows.append({"Item": f"Model version: {name}",
+                         "Value": f"{mv.get('model', key)}; bundle_sha256: {mv['bundle_sha256']}"})
+    return pd.DataFrame(rows, columns=["Item", "Value"])
+
+
+def render_details(data: dict, ds: str) -> None:
+    """The evidence tables (T-028) for the locked dataset, shown inside the "Technical details
+    for reviewers" expander of the Evidence and charts page (11.6)."""
+    st.caption(NAMES_LINE)
     metrics = load_metrics()
     evaluation = load_json(evaluation_path())
-
-    # Progression
-    st.subheader("Where the evidence stands")
+    st.markdown("**Where the evidence stands**")
     for i, (step, status) in enumerate(progression(evaluation), start=1):
         st.markdown(f"{i}. **{step}**: {status}")
-
     if test_ready(evaluation):
-        _render_test(data, metrics, evaluation)
+        _render_test(data, metrics, evaluation, ds)
         return
     if evaluation is not None:
         st.warning(TEST_INCOMPLETE)
-    _render_validation(data, metrics)
+    _render_validation(data, metrics, ds)
 
 
-def _render_test(data: dict, metrics: dict | None, evaluation: dict) -> None:
+def _render_test(data: dict, metrics: dict | None, evaluation: dict, ds: str) -> None:
     """Test figures lead; validation figures sit beside them, labelled."""
+    ibm = ds == "ibm_set"
+    keys = DATASET_KEYS[ds]
     if metrics is None:
         st.warning("Validation figures are not loaded (metrics.json is missing from the app data "
                    "folder); only test-set figures are shown.")
     st.info(TEST_BANNER)
 
-    # Stage 1 and Stage 2
-    st.subheader("How effective is each stage?")
-    st.caption(DISCLOSURE)
+    st.subheader("How effective is the model?")
     st.caption(BASELINE_LINE)
-    st.caption(C.TAG_ACTUAL)
-    _test_model_block(evaluation, metrics, "stage1")
-    t = data.get("thresholds", {}).get("stage1") or {}
-    if "high" in t:
-        st.caption(f"The app's default high cut-off (thresholds.json): {f3(t['high'])}")
-    _test_model_block(evaluation, metrics, "model_b")
-    _test_model_block(evaluation, metrics, "model_a")
+    if not ibm:
+        st.caption(C.TAG_ACTUAL)
+    for key in keys:
+        _test_model_block(evaluation, metrics, key)
+        if key == "stage1":
+            t = data.get("thresholds", {}).get("stage1") or {}
+            if "high" in t:
+                st.caption(f"The app's default high cut-off (thresholds.json): {f3(t['high'])}")
 
-    # Does Stage 2 add value
-    st.subheader("Does Stage 2 add value?")
-    st.caption(f"{TEST_LABEL}. Model A against Model B on the same IBM-set invoices only. "
-               f"{DISCLOSURE}")
-    _synthetic_caption()
-    bva = evaluation.get("b_vs_a") or {}
-    _table(b_vs_a_table(bva, RELIABLE))
-    res = next((v.get("resamples") for v in bva.values() if isinstance(v, dict) and "resamples" in v),
-               None)
-    st.caption("95% bootstrap interval on the same invoices"
-               + (f", {count(res)} resamples" if res is not None else "")
-               + f". \"{RELIABLE}\" means the interval excludes zero; \"{NOT_RELIABLE}\" means it "
-               "includes zero, so the difference could be chance.")
-    mb = evaluation["model_b"]
-    line = test_practical_line(bva, mb.get("invoices"), mb.get("late"))
-    if line:
-        st.write(line)
-    cl = ceiling_line(evaluation)
-    if cl:
-        st.write(cl)
-    vbva = (metrics or {}).get("b_vs_a")
-    if vbva:
-        st.markdown(f"**{VALIDATION_LABEL}** (for comparison)")
+    if ibm:
+        st.subheader("Does the 10-day check add value?")
+        st.caption(f"{TEST_LABEL}. Model A against Model B on the same IBM-set invoices only.")
         _synthetic_caption()
-        _table(b_vs_a_table(vbva))
-        vline = practical_line(vbva, (metrics.get("model_b") or {}).get("invoices"))
-        if vline:
-            st.write(vline)
+        bva = evaluation.get("b_vs_a") or {}
+        _table(b_vs_a_table(bva, RELIABLE))
+        res = next((v.get("resamples") for v in bva.values() if isinstance(v, dict) and "resamples" in v),
+                   None)
+        st.caption("95% bootstrap interval on the same invoices"
+                   + (f", {count(res)} resamples" if res is not None else "")
+                   + f". \"{RELIABLE}\" means the interval excludes zero; \"{NOT_RELIABLE}\" means it "
+                   "includes zero, so the difference could be chance.")
+        mb = evaluation["model_b"]
+        line = test_practical_line(bva, mb.get("invoices"), mb.get("late"))
+        if line:
+            st.write(line)
+        cl = ceiling_line(evaluation)
+        if cl:
+            st.write(cl)
+        vbva = (metrics or {}).get("b_vs_a")
+        if vbva:
+            st.markdown(f"**{VALIDATION_LABEL}** (for comparison)")
+            _synthetic_caption()
+            _table(b_vs_a_table(vbva))
+            vline = practical_line(vbva, (metrics.get("model_b") or {}).get("invoices"))
+            if vline:
+                st.write(vline)
 
-    # Calibration
     st.subheader("Calibration: do the probabilities mean what they say?")
     st.caption(TEST_LABEL)
-    _calibration_tables(evaluation, TEST_LABEL)
+    _calibration_tables(evaluation, TEST_LABEL, keys)
     if metrics:
-        with st.expander(f"{VALIDATION_LABEL}: calibration tables"):
-            _calibration_tables(metrics, VALIDATION_LABEL)
+        with _group(f"{VALIDATION_LABEL}: calibration tables"):
+            _calibration_tables(metrics, VALIDATION_LABEL, keys)
 
-    # Fairness
     st.subheader("Fairness (D-102)")
     tfair = evaluation.get("fairness") or {}
     st.caption(fairness_rule_line(tfair, TEST_LABEL))
-    st.warning(d146_line(evaluation))
-    _fairness_tables(tfair, TEST_LABEL)
+    if not ibm:
+        st.warning(d146_line(evaluation))
+    _fairness_tables(tfair, TEST_LABEL, keys)
     vfair = data.get("fairness") or {}
     if vfair:
-        with st.expander(f"{VALIDATION_LABEL}: fairness tables"):
+        with _group(f"{VALIDATION_LABEL}: fairness tables"):
             st.caption(fairness_rule_line(vfair))
-            _fairness_tables(vfair, VALIDATION_LABEL)
+            _fairness_tables(vfair, VALIDATION_LABEL, keys)
 
-    # XGBoost vs logistic
-    if "stage1_xgboost" in evaluation:
-        st.subheader("XGBoost against logistic regression (Stage 1)")
+    if not ibm and "stage1_xgboost" in evaluation:
+        st.subheader("XGBoost against logistic regression")
         _table(test_xgb_table(evaluation, metrics))
         if metrics and "stage1_xgboost" in metrics:
             st.write(choice_line(metrics))
         st.write(xgb_test_line(evaluation))
 
-    # Integrity
     st.subheader("Can I trust the evaluation?")
     st.write(TEST_STATUS)
-    with st.expander(TEST_LABEL, expanded=True):
-        _table(test_integrity_rows(evaluation))
+    with _group(TEST_LABEL):
+        _table(test_integrity_rows_for(evaluation, ds))
     if metrics:
-        _integrity_expanders(metrics)
+        _integrity_groups(metrics, keys + (("stage1_xgboost",) if not ibm else ()))
 
 
-def _render_validation(data: dict, metrics: dict | None) -> None:
+def _render_validation(data: dict, metrics: dict | None, ds: str) -> None:
     """No usable test-set file: validation figures only (the page before T-028)."""
+    ibm = ds == "ibm_set"
+    keys = DATASET_KEYS[ds]
     if metrics is None:
         st.warning("Validation figures are not loaded yet (metrics.json is missing from the "
                    "app data folder).")
         return
-
     st.info(f"Every figure below unless marked otherwise: {VALIDATION_LABEL}. "
             "Open invoices are a forecast only and are never in any metric.")
 
-    # Stage 1 and Stage 2 side by side
-    st.subheader("How effective is each stage?")
-    st.caption(DISCLOSURE)
-    left, right = st.columns(2)
-    with left:
+    st.subheader("How effective is the model?")
+    if not ibm:
         st.caption(C.TAG_ACTUAL)
-        _model_block(metrics, "stage1")
-        t = data.get("thresholds", {}).get("stage1") or {}
-        if "high" in t:
-            st.caption(f"The app's default high cut-off (thresholds.json): {f3(t['high'])}")
-    with right:
-        _model_block(metrics, "model_b")
-        _model_block(metrics, "model_a")
+    for key in keys:
+        _model_block(metrics, key)
+        if key == "stage1":
+            t = data.get("thresholds", {}).get("stage1") or {}
+            if "high" in t:
+                st.caption(f"The app's default high cut-off (thresholds.json): {f3(t['high'])}")
 
-    # Does Stage 2 add value
-    st.subheader("Does Stage 2 add value?")
-    st.caption(f"{VALIDATION_LABEL}. Model A against Model B on the same IBM-set invoices only. "
-               f"{DISCLOSURE}")
-    _synthetic_caption()
-    bva = metrics.get("b_vs_a") or {}
-    _table(b_vs_a_table(bva))
-    res = next((v.get("resamples") for v in bva.values() if isinstance(v, dict) and "resamples" in v),
-               None)
-    st.caption("95% bootstrap interval on the same invoices"
-               + (f", {count(res)} resamples" if res is not None else "")
-               + f". \"{NOT_RELIABLE}\" means the interval includes zero, so the difference "
-               "could be chance.")
-    line = practical_line(bva, metrics["model_b"].get("invoices"))
-    if line:
-        st.write(line)
+    if ibm:
+        st.subheader("Does the 10-day check add value?")
+        st.caption(f"{VALIDATION_LABEL}. Model A against Model B on the same IBM-set invoices only.")
+        _synthetic_caption()
+        bva = metrics.get("b_vs_a") or {}
+        _table(b_vs_a_table(bva))
+        res = next((v.get("resamples") for v in bva.values() if isinstance(v, dict) and "resamples" in v),
+                   None)
+        st.caption("95% bootstrap interval on the same invoices"
+                   + (f", {count(res)} resamples" if res is not None else "")
+                   + f". \"{NOT_RELIABLE}\" means the interval includes zero, so the difference "
+                   "could be chance.")
+        line = practical_line(bva, metrics["model_b"].get("invoices"))
+        if line:
+            st.write(line)
 
-    # Calibration
     st.subheader("Calibration: do the probabilities mean what they say?")
     st.caption(VALIDATION_LABEL)
-    for key in ("stage1", "model_b", "model_a"):
+    for key in keys:
         m = metrics[key]
         _stage2_caption(key)
         st.markdown(f"**{STAGES[key]}** (fold: {m['fold']})")
         _table(calibration_table(m))
         st.write(calibration_line(m))
 
-    # Fairness
     st.subheader("Fairness (D-102)")
     fair = data.get("fairness") or {}
     st.caption(fairness_rule_line(fair))
-    for key, name in FAIRNESS_TABLES.items():
+    for key in keys:
+        name = FAIRNESS_TABLES[key]
         f = fair.get(key)
         if not f:
             st.caption(f"{name}: fairness table not loaded yet")
@@ -907,14 +931,12 @@ def _render_validation(data: dict, metrics: dict | None) -> None:
         st.markdown(f"**{name}** (fold: {f.get('fold', '')}; flagged share {pct(f.get('flag_share'))})")
         _table(fairness_table(f))
 
-    # XGBoost vs logistic
-    if "stage1_xgboost" in metrics:
-        st.subheader("XGBoost against logistic regression (Stage 1)")
+    if not ibm and "stage1_xgboost" in metrics:
+        st.subheader("XGBoost against logistic regression")
         st.caption(f"{VALIDATION_LABEL}. Fold: {metrics['stage1_xgboost']['fold']}")
         _table(xgb_table(metrics))
         st.write(choice_line(metrics))
 
-    # Integrity
     st.subheader("Can I trust the evaluation?")
     st.write("Test-set status: " + TEST_WAITING)
-    _integrity_expanders(metrics)
+    _integrity_groups(metrics, keys + (("stage1_xgboost",) if not ibm else ()))

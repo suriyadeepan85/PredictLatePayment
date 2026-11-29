@@ -1,5 +1,5 @@
-"""Invoice detail with reasons, action and the Draft panel (specs/app.md 3.4, 3.5, 3.7;
-business req. 6)."""
+"""Reminder draft panel for the invoice set (specs/app.md 3.7; business req. 6), shown in the
+invoice detail on the Invoices page (11.4). Drafts come only from ``app.outreach.draft``."""
 from __future__ import annotations
 
 import importlib
@@ -22,10 +22,6 @@ def outreach_module():
         return None
 
 
-def _back():
-    st.session_state["page"] = "Dashboard"
-
-
 def _invoice_for_draft(row) -> dict:
     """The invoice as the customer sees it: its own amount and currency, never the USD
     conversion used for exposure (QA T-021 m1)."""
@@ -34,7 +30,8 @@ def _invoice_for_draft(row) -> dict:
         "customer": row["customer"],
         "amount": round(float(row["amount"]), 2),
         "currency": str(row["currency"]).upper(),
-        "due_date": row["due_date"].isoformat(),
+        # The due date as shown on screen (the replay date, 11.2); payment terms are unchanged.
+        "due_date": (row["shown_due"] if "shown_due" in row else row["due_date"]).isoformat(),
         "band": row["band"],
         "label": row["label"],
         "action": row["action"],
@@ -90,6 +87,9 @@ def _finish_draft(action: str):
 def draft_panel(row) -> None:
     ss = st.session_state
     st.subheader("Reminder draft")
+    if bool(row.get("due_on_receipt", False)):
+        st.caption(f"{C.DUE_ON_RECEIPT}: no reminder is offered.")
+        return
     if row["band"] != "high" or row["action"] != C.ACTION_CHASE:
         st.caption("Reminders are offered only for Likely late invoices with the action \"chase\".")
         return
@@ -119,67 +119,3 @@ def draft_panel(row) -> None:
         return
     st.button("Draft reminder", key="draft_btn", on_click=_make_draft, args=(_invoice_for_draft(row),))
     st.caption(NOTICE)
-
-
-def render(data: dict) -> None:
-    ss = st.session_state
-    st.header("Invoice detail")
-    df = C.current_stage1_table(ss, data)
-    if df.empty:
-        st.info("No invoices are posted on or before the demo date.")
-        return
-    ids = df["invoice_id"].tolist()
-    if ss.get("selected_invoice") not in ids:
-        ss["selected_invoice"] = ids[0]
-    ss["detail_pick"] = ss["selected_invoice"]
-    st.selectbox("Invoice", ids, key="detail_pick",
-                 on_change=lambda: ss.__setitem__("selected_invoice", ss["detail_pick"]))
-    row = df[df["invoice_id"] == ss["selected_invoice"]].iloc[0]
-    sc = C.session_scores(ss, data)
-
-    st.subheader("Invoice")
-    st.caption(f"Stage 1, {C.SET1} · {C.TAG_ACTUAL}")
-    amount = C.amount_text(row["amount_usd"], row["cad_converted"]) + " USD"
-    st.markdown(
-        f"- Customer: **{row['customer']}**\n"
-        f"- Invoice ID: {row['invoice_id']}\n"
-        f"- Amount: {amount}\n"
-        f"- Posting date: {row['posting_date']:%b %d, %Y} · Due date: {row['due_date']:%b %d, %Y} "
-        f"({row['due_text']})\n"
-        f"- Status: Open; outcome not yet known\n"
-        f"- Payment history: history group \"{row['hist_group']}\", {int(row['invoice_count'])} earlier paid invoices"
-    )
-    if row["cad_converted"]:
-        st.caption(f"{C.TAG_CAD} at {data['cad_to_usd']} USD per CAD.")
-
-    st.subheader("Assessment")
-    st.markdown(f"{C.coloured(row['label'])} · {C.coloured(row['action'])}", unsafe_allow_html=True)
-    st.markdown(
-        f"- Probability of late payment: **{row['probability']:.3f}** (an estimate, not a guarantee)\n"
-        f"- Label: **{row['label']}**\n"
-        f"- Action: **{row['action']}**: {row['action_meaning']}"
-        + (f" ({row['action_reason']})" if row["action_reason"] else "") + "\n"
-        f"- Exposure (amount × probability): {C.money(row['exposure'])} USD\n"
-        f"- Model: Stage 1, logistic regression\n"
-        f"- Assessed as of the posting date ({row['posting_date']:%b %d, %Y}); scored at {sc['scored_at']}",
-        unsafe_allow_html=True,
-    )
-    if not S.cutoffs_at_default(ss):
-        st.caption(C.FAIRNESS_CAPTION)
-
-    st.subheader("Why this estimate")
-    reasons = sc["reasons"].get(row["invoice_id"]) or []
-    groups = C.reasons_by_group(reasons)
-    for g in ("Payment history", "This invoice"):
-        if groups.get(g):
-            st.markdown(f"**{g}**")
-            st.markdown("\n".join(f"- {t}" for t in groups[g]))
-    texts = [r.get("text", "") for r in reasons]
-    if len(reasons) < 3 and C.NO_OTHER_FACTOR not in texts:
-        st.caption(C.NO_OTHER_FACTOR)
-
-    st.subheader("Operational context")
-    st.write("No notes or dispute data for the invoice set")
-
-    draft_panel(row)
-    st.button("Back to dashboard", key="detail_back", on_click=_back)

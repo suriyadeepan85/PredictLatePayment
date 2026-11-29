@@ -24,6 +24,8 @@ STAGE1 = [
     ("1006", "Customer 0005", "2020-03-05", "2020-04-04", 400.0, "USD", "U001", "limited", 2),
     ("1007", "Customer 0002", "2020-03-08", "2020-04-07", 10000.0, "USD", "U001", "enough", 31),
     ("1008", "Customer 0006", "2020-03-20", "2020-04-19", 600.0, "CAD", "CA02", "enough", 8),
+    # zero-day terms (due on receipt, spec 11.2): high band, a chase group, never chased
+    ("1009", "Customer 0011", "2020-03-04", "2020-03-04", 1000.0, "USD", "U001", "enough", 20),
 ]
 
 
@@ -268,6 +270,33 @@ WHATIF = {
 }
 
 
+# charts.json in the T-029 shape (titles and texts synthetic); tiny PNGs written beside it.
+def _chart(file, title):
+    return {"file": file, "title": title, "how_to_read": f"How to read {file} (fixture).",
+            "business_meaning": f"Business meaning of {file} (fixture)."}
+
+
+CHARTS = {
+    "invoice_set": [_chart("invoice_set_gains.png", "Fixture: the riskiest 20% reaches 96 of 150 late"),
+                    _chart("invoice_set_fairness.png", "Fixture: two groups go to review")],
+    "ibm_set": [_chart("ibm_set_gains.png", "Fixture: the riskiest 20% reaches 27 of 80 late"),
+                _chart("ibm_before_after.png", "Fixture: notes lift late caught from 24 to 27")],
+}
+# A 1x1 PNG.
+PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+                    "1f15c4890000000d49444154789c6360f8ffff3f0005fe02fea7d6a4f600"
+                    "00000049454e44ae426082")
+
+
+def write_charts(out: Path) -> None:
+    d = Path(out) / "charts"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "charts.json").write_text(json.dumps(CHARTS, indent=2), encoding="utf-8")
+    for items in CHARTS.values():
+        for c in items:
+            (d / c["file"]).write_bytes(PNG)
+
+
 def write_fixture_dir(out: Path) -> Path:
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -277,4 +306,5 @@ def write_fixture_dir(out: Path) -> Path:
                       ("manifest.json", MANIFEST), ("metrics.json", METRICS),
                       ("whatif.json", WHATIF)]:
         (out / name).write_text(json.dumps(obj, indent=2), encoding="utf-8")
+    write_charts(out)
     return out
