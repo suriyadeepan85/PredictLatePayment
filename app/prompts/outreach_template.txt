@@ -1,0 +1,12 @@
+Subject: Friendly reminder: invoice {invoice_id}
+
+Hello {customer} team,
+
+I hope you are well. This is a courtesy note about invoice {invoice_id} for {amount}, with a due date of {due_date}.
+
+If payment is already on its way, thank you, and please ignore this message. If anything on the invoice needs a second look, or you need a copy of it, just reply to this email and we will be glad to help.
+
+Thank you for your business.
+
+Kind regards,
+Accounts Receivable team

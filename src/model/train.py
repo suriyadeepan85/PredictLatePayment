@@ -195,3 +195,135 @@ def ibm_frame(b, note_features):
 def stage2_population(df):
     """Invoices still unpaid on their Stage 2 date (D-103)."""
     return df[df["clear_date"] > df["stage2_date"]]
+
+
+# ---- Evidence metrics (specs/app.md 2.2, step 2a). Pure helpers on (y, score) arrays; validation folds only ----
+CALIBRATION_EDGES = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0)
+
+
+def _num(v, nd=4):
+    v = float(v)
+    return round(v, nd) if np.isfinite(v) else None
+
+
+def _count(v):
+    """Integer when the value is a whole number (no ties at the cut-off), else rounded to 2 places."""
+    v = float(v)
+    return int(round(v)) if abs(v - round(v)) < 1e-9 else round(v, 2)
+
+
+def high_cutoff(score, share=0.2):
+    """D-105 default high cut-off: the (1 - share) quantile of the fold's scores (same as precompute)."""
+    return float(np.quantile(np.asarray(score, float), 1 - share))
+
+
+def precision_recall_at(y, score, cutoff):
+    """Invoices with score >= cutoff are flagged. Precision = late share of the flagged;
+    recall = share of all late invoices that are flagged. None when undefined."""
+    y = np.asarray(y, float); s = np.asarray(score, float)
+    f = s >= cutoff
+    flagged, late_flagged, late = int(f.sum()), float(y[f].sum()), float(y.sum())
+    return {"flagged": flagged, "late_flagged": _count(late_flagged),
+            "precision": late_flagged / flagged if flagged else None,
+            "recall": late_flagged / late if late else None}
+
+
+def top_share_counts(y, score, share=0.2):
+    """Counts behind top_share_capture: invoices in the top `share`, late invoices among them
+    (tie-aware, as top_share_capture), all late invoices, and the capture."""
+    y = np.asarray(y, float)
+    cap = top_share_capture(y, score, share)
+    late = float(y.sum())
+    return {"flagged": _count(share * len(y)), "late_in_top20": _count(cap * late),
+            "late_total": _count(late), "capture": float(cap)}
+
+
+def calibration_groups(y, score, edges=CALIBRATION_EDGES):
+    """Probability groups [lo, hi) (the last one includes hi): invoices, mean predicted, actual late rate.
+    Empty groups are left out."""
+    y = np.asarray(y, float); s = np.asarray(score, float)
+    out = []
+    for i, (lo, hi) in enumerate(zip(edges[:-1], edges[1:])):
+        m = (s >= lo) & ((s <= hi) if i == len(edges) - 2 else (s < hi))
+        if m.any():
+            out.append({"group": f"{lo:.1f}-{hi:.1f}", "invoices": int(m.sum()),
+                        "mean_predicted": float(s[m].mean()), "actual_rate": float(y[m].mean())})
+    return out
+
+
+EVIDENCE_METRICS = {"auc": roc_auc_score, "pr_auc": average_precision_score, "top20_capture": top_share_capture}
+
+
+def paired_bootstrap(y, score_a, score_b, metrics=None, resamples=1000, seed=SEED, level=0.95):
+    """B minus A on the same invoices. Each resample draws invoices with replacement (fixed seed) and
+    scores both models on the same draw; the interval is the percentile interval of the differences.
+    Draws with only one class are redrawn. Returns {metric: {a, b, diff, diff_pp, ci_low, ci_high, resamples}}."""
+    metrics = metrics or EVIDENCE_METRICS
+    y = np.asarray(y, float); a = np.asarray(score_a, float); b = np.asarray(score_b, float)
+    rng = np.random.default_rng(seed)
+    n = len(y)
+    diffs = {k: [] for k in metrics}
+    done = 0
+    while done < resamples:
+        i = rng.integers(0, n, n)
+        yi = y[i]
+        if yi.min() == yi.max():
+            continue
+        for k, f in metrics.items():
+            diffs[k].append(f(yi, b[i]) - f(yi, a[i]))
+        done += 1
+    q = ((1 - level) / 2 * 100, (1 + level) / 2 * 100)
+    out = {}
+    for k, f in metrics.items():
+        va, vb = float(f(y, a)), float(f(y, b))
+        lo, hi = np.percentile(diffs[k], q)
+        out[k] = {"a": va, "b": vb, "diff": vb - va, "diff_pp": (vb - va) * 100,
+                  "ci_low": float(lo), "ci_high": float(hi), "resamples": resamples}
+    return out
+
+
+def evidence_metrics(y, score, fold, card_validation, share=0.2):
+    """One model's entry in validation_metrics.json (specs/app.md 2.2), from its last-fold scores."""
+    y = np.asarray(y, float); s = np.asarray(score, float)
+    cut = high_cutoff(s, share)
+    pr = precision_recall_at(y, s, cut)
+    top = top_share_counts(y, s, share)
+    return {"fold": fold, "invoices": int(len(y)), "late": _count(y.sum()),
+            "auc": _num(roc_auc_score(y, s)), "pr_auc": _num(average_precision_score(y, s)),
+            "high_cutoff": round(cut, 6), "precision_high": _num(pr["precision"]), "recall_high": _num(pr["recall"]),
+            "high_counts": {"flagged": pr["flagged"], "late_flagged": pr["late_flagged"]},
+            "top20": {**top, "capture": _num(top["capture"])},
+            "mean_predicted": _num(s.mean()), "actual_late_rate": _num(y.mean()),
+            "calibration": [{**g, "mean_predicted": _num(g["mean_predicted"]), "actual_rate": _num(g["actual_rate"])}
+                            for g in calibration_groups(y, s)],
+            "card_validation": dict(card_validation)}
+
+
+def b_vs_a(y, score_a, score_b, resamples=1000, seed=SEED, share=0.2):
+    """The b_vs_a block of validation_metrics.json: bootstrap differences plus late_caught_diff
+    (late invoices in the top `share`, B minus A, on the same invoices)."""
+    boot = paired_bootstrap(y, score_a, score_b, resamples=resamples, seed=seed)
+    out = {k: {kk: (_num(vv, 6) if kk != "resamples" else vv) for kk, vv in v.items()} for k, v in boot.items()}
+    for k in out:
+        out[k]["includes_zero"] = bool(out[k]["ci_low"] <= 0 <= out[k]["ci_high"])
+    la = top_share_counts(y, score_a, share)["late_in_top20"]
+    lb = top_share_counts(y, score_b, share)["late_in_top20"]
+    out["late_caught_diff"] = _count(lb - la)
+    out["late_caught"] = {"a": la, "b": lb}
+    out["seed"] = seed
+    return out
+
+
+def merge_json(path, update):
+    """Read a JSON file if it exists, replace the given top-level keys (`integrity` is merged per stage),
+    write it back. Lets notebooks 06 and 07 each write their own part of validation_metrics.json."""
+    import json, os
+    cur = json.load(open(path)) if os.path.exists(path) else {}
+    for k, v in update.items():
+        if isinstance(v, dict) and isinstance(cur.get(k), dict) and k == "integrity":
+            cur[k] = {**cur[k], **v}
+        else:
+            cur[k] = v
+    with open(path, "w") as f:
+        json.dump(cur, f, indent=2)
+    return cur
