@@ -1,3 +1,7 @@
+## Paused (Nov 30, 6:34 pm, owner: hold until tokens reset)
+- Branch `ui-dual-lens`: spec v0.6 (sections 12 and 13) and D-155 to D-160, D-031 approved; brief `tasks/T-039.md` ready. No app code changed yet.
+- Resume: start the App Engineer on T-039; then owner check, QA, review, merge; deploy refresh and live walkthrough; then section 13 (Actions page) as its own task; then update decks and proposal to High/Medium/Low risk.
+
 # Status
 
 **Last checkpoint:** November 29, 2026, evening ET
