@@ -1,6 +1,6 @@
 # Component Spec: Streamlit App, Scoring and Outreach Draft
 
-**Version:** 0.5 · **Date:** November 29, 2026 · **Owner:** Suriyadeepan Narayanasamy · **Builders (D-122):** ML Engineer (scoring, precompute, notebook outputs), App Engineer (screens, state, AppTest), LLM Engineer (drafts)
+**Version:** 0.6 · **Date:** November 30, 2026 · **Owner:** Suriyadeepan Narayanasamy · **Builders (D-122):** ML Engineer (scoring, precompute, notebook outputs), App Engineer (screens, state, AppTest), LLM Engineer (drafts)
 **Status:** Owner decisions D-117 to D-125 APPROVED; this text PROPOSED until the owner check. Coordinator settlements are cited "coordinator, Nov 28, T-00x"; spec-author proposals are marked "(T-007 proposal)" and listed in section 10.
 
 ## 1. Objective and scope
@@ -235,9 +235,45 @@ Owner review of the live app (Nov 29) found it hard to follow for people who do 
 - **First merge (this section):** ML Engineer: notebook 09, `charts.json`, precompute copy. App Engineer: 11.1 to 11.5, 11.7, 11.8 and the chart display in 11.6. Then owner check, QA, review, merge.
 - **Second merge, only on the owner's instruction:** today's worklist, early-warning lead time, dollar value caught (Evaluator-computed), simulated send with an Outbox (needs a D-031 decision), business-impact calculator (needs Q-004).
 
+## 12. Dual-lens polish for an IT judge (v0.6, D-155 to D-158)
+
+Owner request, Nov 30 (text, 6:13 pm), with answers to the coordinator's questions (6:20 pm). First-merge polish only; no Second Merge items. Unchanged: `src/model/predict.py`, `app/precompute.py`, model bundles, default cut-offs, contract, PII, outcome and leakage rules. One exception: the single user-facing string in `app/outreach.py` (12.2).
+
+### 12.1 View toggle (D-155)
+- `st.session_state.view_mode`, values `"IT View"` (default) and `"Business View"`, set in the sidebar and shown in the status strip.
+- Switching view never re-scores, never resets the batch, the lock, the date, cut-offs or drafts, and never changes a number, probability, band or action. It changes wording and which supporting detail is shown.
+- **IT View:** batch status and run log; model and checkpoint context (model name, model-card SHA-256 prefix, cut-offs in use); cut-off controls; feature and signal attribution; governance and data caveats.
+- **Business View:** billing and AR wording; probability as a percentage plus "about N in 10"; hover help (`help=`) on technical terms such as AUC, cut-off, exposure, model; actions and exposure in plain words.
+- Tests: toggling view on every page leaves the scored frame, bands, actions and KPI values identical.
+
+### 12.2 Risk band labels (D-156)
+- Bands are labelled **High risk**, **Medium risk**, **Low risk** in KPI cards, filters and tables in both views. The `LABELS` map in `app/screens/common.py` is the single source.
+- Business View and detail text add the gloss: "High risk (likely late)", "Medium risk (watch)", "Low risk (likely on time)".
+- Action stays a separate column and chip, never merged with the band. IT View: chase, review, monitor. Business View: Contact early, Check first, Keep an eye on. A high-risk invoice routed to review reads "High risk · review" (IT) or "High risk · Check first" (Business).
+- `app/outreach.py`: only `REASON_NOT_HIGH` text changes, "Likely late" to "High risk". Draft text, refusal logic and the `band == "high"` check are unchanged; the legacy `label == "likely late"` check stays.
+- Tests: `tests/test_app.py` updated; in `tests/test_qa_t021.py` and `tests/test_qa_t032.py` only expected label strings change (owner, Nov 30, 6:20 pm).
+
+### 12.3 IBM set: models named, three-way score switch (D-157)
+- One atomic "Run today's batch" button per locked dataset (unchanged).
+- On the IBM set the run log states that both Model A (history only, no notes) and Model B (history plus notes) scored the batch, with counts per model.
+- IT View adds: "Stage 1 XGBoost figures come from the offline test evaluation (`reports/evaluation/metrics.json`), not live in-app scoring."
+- Today's run and Invoices on the IBM set get one switch: **10-day check (history plus notes)** (default), **Invoice-day (history only)**, **Side by side**. Invoice-day shows Model A's probability, band and action only; Side by side shows both with the band move. No new page; the 10-day check page stays.
+- The switch changes which stored score is shown, never re-scores.
+
+### 12.4 Planned layout (D-158)
+- A compact status strip at the top of every page after the lock: dataset, view mode, batch state (not run, or run at time with N scored), currency and data caveat ("USD, CAD at 0.75" or "currency not stated").
+- KPIs, controls and guardrail states are grouped: one notice block per page holds "Not scored yet", "Not applicable for this dataset", blocked reminder drafts and drafts left this session, instead of a banner above each sub-block.
+- Desktop only (judging and testing on desktop, owner Nov 30): tables keep a few core columns (invoice, customer, band, action, probability, amount, due), full detail in the invoice detail; fixed column widths, no clipped headers; no floating badge overlaps text or buttons at 1280 to 1920 px widths. No mobile-specific work.
+
+### 12.5 Acceptance
+- All tests pass; new tests for 12.1 (no state change on toggle), 12.2 (labels, action separate), 12.3 (switch, run log) and 12.4 (strip present, single notice block).
+- Owner check on the live app, desktop, both datasets, both views.
+- After merge: refresh the deploy package; owner updates `late-payment-risk-app`; clean desktop walkthrough on https://late-payment-risk-app.streamlit.app/.
+
 ## Change log
 | Date | Change |
 |---|---|
+| Nov 30, 2026 | v0.6 (coordinator, owner request and answers Nov 30; D-155 to D-158): section 12, dual-lens polish for an IT judge |
 | Nov 28, 2026 | v0.1: first draft (T-001) |
 | Nov 28, 2026 | v0.2: fixes from review T-002, coordinator settlements P1 to P6, O1, O4 to O6 (T-003) |
 | Nov 28, 2026 | v0.3: fixes from review T-005: M1 to M4, m1 to m6 (T-006) |
