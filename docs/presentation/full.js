@@ -139,7 +139,7 @@ async function icon(Comp, color) {
   // 6 Dashboard
   s = content("The risk dashboard: Today's run summary", "B Application");
   shot(s, "today", 0.5, 1.05, 4.9, 3.95);
-  [["9,654", "invoices in tonight's batch", NAVY], ["1,189 · 2,777 · 5,688", "Likely late · Watch · Likely on time", RED], ["$312.1M", "total outstanding value", NAVY], ["$31.2M", "estimated late-payment exposure (all bands)", TEAL], ["$18.8M", "exposure in Likely late alone", RED]].forEach(([v, l, col], i) => {
+  [["9,654", "invoices in tonight's batch", NAVY], ["1,189 · 2,777 · 5,688", "Likely late · Watch · Likely on time (high · medium · low risk)", RED], ["$312.1M", "total outstanding value", NAVY], ["$31.2M", "estimated late-payment exposure (all bands)", TEAL], ["$18.8M", "exposure in Likely late alone", RED]].forEach(([v, l, col], i) => {
     const y = 1.05 + i * 0.66; T(s, v, { x: 5.7, y, w: 3.8, h: 0.36, fontSize: 18, bold: true, color: col, fontFace: "Cambria" }); T(s, l, { x: 5.7, y: y + 0.34, w: 3.8, h: 0.26, fontSize: 11 });
   });
   card(s, 5.7, 4.4, 3.8, 0.6, MIST);
@@ -246,7 +246,10 @@ async function icon(Comp, color) {
   // 16 Classification
   s = content("From probability to risk band", "C Technical");
   T(s, "73%", { x: 0.5, y: 1.1, w: 1.6, h: 0.75, fontSize: 40, bold: true, color: RED, fontFace: "Cambria" });
-  T(s, "model estimate for invoice 2960628914", { x: 2.1, y: 1.3, w: 2.6, h: 0.45, fontSize: 11 });
+  T(s, "model estimate for invoice 2960628914", { x: 2.1, y: 1.2, w: 2.3, h: 0.6, fontSize: 11 });
+  s.addTable([[{ text: "App label", options: { bold: true, fill: { color: HEX.mist } } }, { text: "IT view (risk band)", options: { bold: true, fill: { color: HEX.mist } } }, { text: "Business view (plain meaning)", options: { bold: true, fill: { color: HEX.mist } } }],
+    [{ text: "Likely late", options: { bold: true, color: HEX.red } }, "High risk", "High risk (likely late)"], [{ text: "Watch", options: { bold: true, color: HEX.amber } }, "Medium risk", "Medium risk (watch)"], [{ text: "Likely on time", options: { bold: true, color: HEX.green } }, "Low risk", "Low risk (likely on time)"]],
+    { x: 4.6, y: 0.98, w: 4.4, colW: [1.2, 1.35, 1.85], fontSize: 9.5, color: HEX.ink, border: { type: "solid", color: HEX.grid, pt: 0.5 }, rowH: 0.22, fontFace: "Calibri" });
   const bandsx = [["Likely on time", "below 5.9%", GRN, "Monitor", 0.5, 3.2], ["Watch", "5.9% to 14.1%", AMB, "Review", 3.75, 2.6], ["Likely late", "14.1% and above", RED, "Chase (or review if fairness flag)", 6.4, 3.1]];
   bandsx.forEach(([h, r, col, act, x, w]) => { s.addShape(pres.shapes.RECTANGLE, { x, y: 2.05, w, h: 0.55, fill: { color: col }, line: { type: "none" } }); T(s, h + " · " + r, { x: x + 0.1, y: 2.05, w: w - 0.2, h: 0.55, fontSize: 12, bold: true, color: WHITE, valign: "middle" }); T(s, act, { x, y: 2.65, w, h: 0.3, fontSize: 11, color: INK }); });
   arr(s, 9.2, 1.75, 9.2, 2.0, RED);

@@ -162,9 +162,9 @@ async function icon(Comp, color) {
     catAxisLabelColor: HEX.ink, catAxisLabelFontSize: 11, catAxisLabelFontFace: "+mn-lt", valAxisHidden: true, valGridLine: { style: "none" }, catGridLine: { style: "none" }, showLegend: false, catAxisOrientation: "maxMin",
   });
   T(s, [{ text: "How to read it", options: { bold: true, color: NAVY, breakLine: true } },
-    { text: "Likely late: chase these first", options: { bullet: true, breakLine: true } },
-    { text: "Watch: review before the due date", options: { bullet: true, breakLine: true } },
-    { text: "Likely on time: monitor only", options: { bullet: true, breakLine: true } },
+    { text: "Likely late (high risk): chase these first", options: { bullet: true, breakLine: true } },
+    { text: "Watch (medium risk): review before the due date", options: { bullet: true, breakLine: true } },
+    { text: "Likely on time (low risk): monitor only", options: { bullet: true, breakLine: true } },
     { text: "Money at risk ranks by cash impact; it is not expected loss", options: { bullet: true } }], { x: 5.4, y: 2.75, w: 4.1, h: 1.75, fontSize: 13, paraSpaceAfter: 4 });
   T(s, "Figures: the prototype's replay of February to May 2020 invoices from the public set; USD, CAD at 0.75.", { x: 5.4, y: 4.6, w: 4.1, h: 0.45, fontSize: 10, color: SLATE });
   s.addNotes("These are real outputs of the prototype on its replay period (public invoice set, February to May 2020), not illustrative numbers. 9,654 invoices are monitored. 1,189 fall in Likely late with $42.0 million face value; 2,777 in Watch. Money at risk is each invoice's amount times its probability of being late: $18.8 million for the Likely late band. It is a way to rank by cash impact, not a forecast of cash lost: a late invoice is usually still paid, just later. The app's own labels are Likely late, Watch and Likely on time, which correspond to high, medium and low risk.");
