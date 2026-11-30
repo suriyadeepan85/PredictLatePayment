@@ -1,7 +1,7 @@
 # Component Spec: Streamlit App, Scoring and Outreach Draft
 
 **Version:** 0.6 · **Date:** November 30, 2026 · **Owner:** Suriyadeepan Narayanasamy · **Builders (D-122):** ML Engineer (scoring, precompute, notebook outputs), App Engineer (screens, state, AppTest), LLM Engineer (drafts)
-**Status:** Owner decisions D-117 to D-125 APPROVED; this text PROPOSED until the owner check. Coordinator settlements are cited "coordinator, Nov 28, T-00x"; spec-author proposals are marked "(T-007 proposal)" and listed in section 10.
+**Status:** Owner decisions D-117 to D-125 and D-155 to D-160 APPROVED; this text PROPOSED until the owner check. Coordinator settlements are cited "coordinator, Nov 28, T-00x"; spec-author proposals are marked "(T-007 proposal)" and listed in section 10.
 
 ## 1. Objective and scope
 A hosted app that judges open on their own (D-082), for a billing manager and a technical reviewer (business req. 1). It shows which invoices are likely to be paid late, why, the estimated late-payment exposure (D-118), what a collector would consider next, how notes change the picture (D-117), and whether the models work. Due November 30, 2026. Build order (D-121): Stage 1 (ML then App), model evidence page, Stage 2 side by side, reminder drafts. Each step works end to end before the next starts.
@@ -265,15 +265,34 @@ Owner request, Nov 30 (text, 6:13 pm), with answers to the coordinator's questio
 - KPIs, controls and guardrail states are grouped: one notice block per page holds "Not scored yet", "Not applicable for this dataset", blocked reminder drafts and drafts left this session, instead of a banner above each sub-block.
 - Desktop only (judging and testing on desktop, owner Nov 30): tables keep a few core columns (invoice, customer, band, action, probability, amount, due), full detail in the invoice detail; fixed column widths, no clipped headers; no floating badge overlaps text or buttons at 1280 to 1920 px widths. No mobile-specific work.
 
+### 12.6 Goal line by view (D-159)
+- One line under the app title on every page after the lock, worded for the current view:
+  - Business View: "Spot invoices likely to be paid late, early enough to act, see why, and decide what to do. A person approves every action."
+  - IT View: "Two logistic regression models score every open invoice, on invoice day and 10 days before the due date, with per-invoice reasons, cut-offs set on validation data, results from a single test, and a person approving every action."
+- Start here adds: "Built for commercial insurance billing; this demo uses public business-to-business invoice data and synthetic collector notes. The approach carries over, and the models are retrained on client data."
+- Test: the line changes with the view; numbers do not.
+
 ### 12.5 Acceptance
-- All tests pass; new tests for 12.1 (no state change on toggle), 12.2 (labels, action separate), 12.3 (switch, run log) and 12.4 (strip present, single notice block).
+- All tests pass; new tests for 12.6 (goal line per view), 12.1 (no state change on toggle), 12.2 (labels, action separate), 12.3 (switch, run log) and 12.4 (strip present, single notice block).
 - Owner check on the live app, desktop, both datasets, both views.
 - After merge: refresh the deploy package; owner updates `late-payment-risk-app`; clean desktop walkthrough on https://late-payment-risk-app.streamlit.app/.
+
+## 13. Actions page (v0.6, D-160, D-031 simulated send)
+
+Built after the section 12 merge, on its own branch. Session-only: nothing persists across a refresh and nothing leaves the app; the page says so and offers a CSV export.
+
+- **New page "Actions"**, after Invoices: Start here · Today's run · Invoices · Actions · Evidence and charts · Trust and limits.
+- **Worklist (top):** high-risk invoices with no status yet, oldest due date first; columns invoice, customer (masked), band, action, due, amount.
+- **Invoice detail draft panel:** after approval, a button "Send (simulated)" moves the draft to the Outbox with a timestamp; a "Set status" control with Contacted, Promised to pay, Disputed, Resolved, a date (default today) and a short note (no customer names; masking rules apply).
+- **Outbox (middle):** simulated sends with invoice, customer label, time, draft subject; banner "Simulated: nothing leaves the app".
+- **Action log (bottom):** every draft created, approved, rejected, sent (simulated) and status change, newest first; "Download action log (CSV)".
+- Unchanged: draft rules and limits in `app/outreach.py`, scoring, cut-offs, masking, no outcomes on screen. View toggle applies (IT View shows action codes; Business View plain words).
+- Tests: send moves a draft to the Outbox only after approval; rejected drafts cannot be sent; status changes appear in the log; CSV holds only masked labels; nothing calls a network or mail function; switching view keeps the Outbox and log.
 
 ## Change log
 | Date | Change |
 |---|---|
-| Nov 30, 2026 | v0.6 (coordinator, owner request and answers Nov 30; D-155 to D-158): section 12, dual-lens polish for an IT judge |
+| Nov 30, 2026 | v0.6 (coordinator, owner approvals Nov 30; D-155 to D-160, D-031): section 12 dual-lens polish with 12.6 goal line; section 13 Actions page (simulated send) |
 | Nov 28, 2026 | v0.1: first draft (T-001) |
 | Nov 28, 2026 | v0.2: fixes from review T-002, coordinator settlements P1 to P6, O1, O4 to O6 (T-003) |
 | Nov 28, 2026 | v0.3: fixes from review T-005: M1 to M4, m1 to m6 (T-006) |
