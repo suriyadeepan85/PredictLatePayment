@@ -68,6 +68,8 @@ async function icon(Comp, color) {
   card(s, 6.45, 1.55, 1.15, 1.5, WHITE, "invoice-card"); s.addImage({ data: I.invoiceNavy, x: 6.75, y: 1.8, w: 0.55, h: 0.55 });
   T(s, "INV", { x: 6.45, y: 2.5, w: 1.15, h: 0.3, fontSize: 11, bold: true, color: NAVY, align: "center" });
   disc(s, 7.85, 2.75, 0.7, AMB, I.warn, "warning");
+  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.6, y: 4.3, w: 5.6, h: 0.42, rectRadius: 0.06, fill: { color: "13496D" }, line: { color: AMB, width: 1 } });
+  T(s, [{ text: "Try the live app: ", options: { bold: true, color: "FFFFFF" } }, { text: "late-payment-risk-app.streamlit.app", options: { color: "F2C27B", bold: true, hyperlink: { url: "https://late-payment-risk-app.streamlit.app/" } } }, { text: "   ·   Password: demo2026", options: { bold: true, color: "FFFFFF" } }], { x: 0.75, y: 4.3, w: 5.4, h: 0.42, fontSize: 12, valign: "middle" });
   T(s, "Prototype built on public and synthetic data · November 2026", { x: 0.6, y: 4.85, w: 6, h: 0.3, fontSize: 11, color: "9FB6C8" });
   s.addNotes("This deck explains a working prototype that flags invoices likely to be paid late, early enough to act. It was built and tested on public invoice data and synthetic collector notes; no client data was used. Every figure in this deck comes from the prototype's test results, except where a slide says 'illustrative'.");
 
@@ -300,6 +302,7 @@ async function icon(Comp, color) {
     T(s, t, { x: 1.0, y: 1.67 + i * 0.45, w: 4.2, h: 0.35, fontSize: 15, color: WHITE, valign: "middle" });
   });
   T(s, "“We cannot control when every customer pays. But we can improve how early we identify payment risks, how intelligently we prioritise our attention, and how proactively we respond.”", { x: 5.6, y: 1.65, w: 3.9, h: 2.4, fontSize: 16, italic: true, color: "CADCE8", fontFace: "Cambria" });
+  T(s, [{ text: "Try it: ", options: { bold: true, color: "FFFFFF" } }, { text: "late-payment-risk-app.streamlit.app", options: { bold: true, color: "F2C27B", hyperlink: { url: "https://late-payment-risk-app.streamlit.app/" } } }, { text: "  ·  Password: demo2026", options: { bold: true, color: "FFFFFF" } }], { x: 0.65, y: 4.08, w: 8.8, h: 0.3, fontSize: 12 });
   T(s, "Next with client data: retrain on their invoices, use real collector notes, fix fairness gaps, pilot with one team.", { x: 0.65, y: 4.5, w: 8.8, h: 0.5, fontSize: 12, color: "9FB6C8" });
   s.addNotes("Close on the five things the application does and the closing statement. The next step is a pilot on client data: retrain on their invoices, use real collector notes for the 10-day check, address the fairness gaps per group, and measure business outcomes with one collections team.");
 
