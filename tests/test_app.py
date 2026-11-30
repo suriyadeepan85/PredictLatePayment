@@ -108,6 +108,11 @@ def detail(ds: str, invoice_id: str) -> AppTest:
     return pick(app_for(ds, run=True, page="Invoices"), invoice_id)
 
 
+def strip_text(at: AppTest) -> str:
+    """The status strip (12.4) markdown, or "" when absent."""
+    return "\n".join(str(m.value) for m in at.markdown if C.STRIP_MARK in str(m.value))
+
+
 def texts(at: AppTest) -> str:
     parts = []
     for kind in ("markdown", "caption", "info", "warning", "error", "subheader", "header", "title"):
@@ -196,11 +201,11 @@ def test_a1_cad_amount_and_exposure():
     assert s["Amount (USD)"] == "750.00 (CAD converted)"
     assert s[C.EXPOSURE_COL] == pytest.approx(150.00)
     assert s["Chance of late payment"] == "20%, about 2 in 10"
-    assert list(shown.columns) == ["Customer", "Invoice ID", "Posting date", "Due date",
-                                   "Days until due / overdue", "Amount (USD)",
-                                   "Chance of late payment", "Exposure (amount × probability)",
-                                   "Label", "Action", "Dispute status"]
-    assert set(shown["Dispute status"]) == {"not available"}
+    # 12.4 (T-039): core columns only; dates, days until due and dispute status in the detail
+    assert list(shown.columns) == ["Invoice ID", "Customer", "Label", "Action",
+                                   "Chance of late payment", "Amount (USD)", "Due date",
+                                   "Exposure (amount × probability)"]
+    assert set(df["dispute"]) == {"not available"}
 
 
 def test_a1_totals_labels_sort_and_line():
@@ -219,10 +224,10 @@ def test_a1_totals_labels_sort_and_line():
     assert s["total_exposure"] == pytest.approx(total_exp)
     assert s["follow_up"] == 5
     high_exp = sum(a * p for a, p in high.values())
-    assert C.high_band_line(s) == f"Likely late: 5 invoices, {high_exp / total_exp:.0%} of total exposure"
-    assert dict(zip(df["invoice_id"], df["label"]))["1001"] == "Likely late"
-    assert dict(zip(df["invoice_id"], df["label"]))["1005"] == "Watch"
-    assert dict(zip(df["invoice_id"], df["label"]))["1007"] == "Likely on time"
+    assert C.high_band_line(s) == f"High risk: 5 invoices, {high_exp / total_exp:.0%} of total exposure"
+    assert dict(zip(df["invoice_id"], df["label"]))["1001"] == "High risk"
+    assert dict(zip(df["invoice_id"], df["label"]))["1005"] == "Medium risk"
+    assert dict(zip(df["invoice_id"], df["label"]))["1007"] == "Low risk"
     # sort: band, then exposure within band
     assert df["invoice_id"].tolist() == ["1002", "1003", "1009", "1001", "1004", "1005", "1006",
                                          "1007", "1008"]
@@ -250,7 +255,7 @@ def test_a1_defaults_crossing_and_caption_on_screen():
     assert at.slider(key="sl_medium").value == pytest.approx(0.059)
     assert at.slider(key="sl_high").value == pytest.approx(0.141)
     assert C.FAIRNESS_CAPTION not in texts(at)
-    assert "Likely late: 5 invoices" in texts(at)
+    assert "High risk: 5 invoices" in texts(at)
     assert C.EXPOSURE_LINE in texts(at)
     assert "0.75 USD per CAD" in texts(at)
     calls = len(fake_predict.CALLS)
@@ -260,7 +265,7 @@ def test_a1_defaults_crossing_and_caption_on_screen():
     at.slider(key="sl_high").set_value(0.3).run()           # bands change, never rescored
     assert at.session_state["cutoffs"]["high"] == pytest.approx(0.3)
     assert C.FAIRNESS_CAPTION in texts(at)
-    assert "Likely late: 3 invoices" in texts(at)
+    assert "High risk: 3 invoices" in texts(at)
     assert len(fake_predict.CALLS) == calls
     at.button(key="cut_reset").click().run()
     assert at.session_state["cutoffs"]["high"] == pytest.approx(0.141)
@@ -323,7 +328,8 @@ def test_a11_smoke_every_page_both_datasets_and_go_buttons():
     at = login(new_app())
     assert "Scoring: live, in-app model" in [c.value for c in at.sidebar.caption]
     assert "Drafts: template" in [c.value for c in at.sidebar.caption]
-    assert len(at.radio) == 1 and at.radio[0].key == "ds_choice"     # no pages before the lock
+    # no pages before the lock; the view toggle (12.1) is the only other radio
+    assert [r.key for r in at.radio] == ["ds_choice", "view_choice"]
     assert at.radio(key="ds_choice").options == [C.DATASET_NAMES[k] for k in S.DATASET_KEYS]
     assert "press Lock" in texts(at)
     at = lock(at, "invoice_set")
@@ -335,7 +341,7 @@ def test_a11_smoke_every_page_both_datasets_and_go_buttons():
             assert at.session_state["dataset"] == "ibm_set"
         for page in S.PAGES:
             at = go(at, page)
-            assert C.SHOWING[ds] in [str(i.value) for i in at.info]
+            assert C.SHOWING[ds] in strip_text(at)          # 12.4: in the status strip
         at = run_batch(at)
         for page in S.PAGES:
             at = go(at, page)
@@ -533,7 +539,7 @@ def test_11_not_scored_before_the_run_and_run_log_after():
         at.button(key="run_btn").click().run()
         log = at.session_state["run_log"]
         assert len(log) == 1 and log[0]["scored"] == n and log[0]["likely_late"] == late
-        line = f"{n} invoices scored · {late} Likely late"
+        line = f"{n} invoices scored · {late} High risk"
         assert any(line in str(m.value) for m in at.markdown), line
         assert at.button(key="run_btn").disabled
         assert C.NOT_SCORED not in page_text(go(at, "Invoices"))
@@ -671,7 +677,7 @@ def test_a16_side_by_side_equals_file():
     assert s1["What it means"].str.len().gt(0).all()
     assert cells(s1, "Top-20% capture", "What it means") == "Share of all late invoices found by checking the riskiest 20%."
     assert cells(s1, "Precision at the high cut-off", "What it means") == \
-        "Of the invoices labelled Likely late, the share actually late."
+        "Of the invoices labelled High risk, the share actually late."
 
 
 def test_a16_worked_capture_uses_file_counts():
@@ -680,9 +686,9 @@ def test_a16_worked_capture_uses_file_counts():
         "(100 invoices): 52 ÷ 80 = 65.0%.")
     # Stage 2: fractional 20% counts are never shown; the whole high-cut-off counts are
     wb = ME.worked_capture(M["model_b"])
-    assert "20 were labelled Likely late (25 invoices at or above the high cut-off): 20 ÷ 50 = 40.0%" in wb
+    assert "20 were labelled High risk (25 invoices at or above the high cut-off): 20 ÷ 50 = 40.0%" in wb
     assert "17.2" not in wb and "24.2" not in wb
-    assert ME.precision_worked(M["model_a"]) == "18 of the 25 invoices labelled Likely late were late: 72.0%."
+    assert ME.precision_worked(M["model_a"]) == "18 of the 25 invoices labelled High risk were late: 72.0%."
 
 
 def test_a16_not_reliable_exactly_when_interval_includes_zero():
@@ -852,16 +858,18 @@ def test_a15_table_test_period_only_with_both_scores():
     q = frames(at)[0]
     # only test-period invoices (D-137): the training-period invoice 2000 is never shown
     assert q["Invoice ID"].tolist() == ["2001", "2003", "2002"]
-    assert list(q.columns) == ["Customer", "Invoice ID", "Invoice date", "10-day check", "Due date",
-                               "Days until due", "Amount (currency not stated)",
-                               "Invoice-day chance", "Today's chance", "Change",
-                               "Exposure (amount × probability)", "Label", "Action"]
+    # 12.3 / 12.4 (T-039): default "10-day check" view, core columns; the invoice-day chance
+    # stays as the earlier result; dates and the band move are in the detail / side by side
+    assert list(q.columns) == ["Invoice ID", "Customer", "Label", "Action", "Today's chance",
+                               "Invoice-day chance", "Amount (currency not stated)", "Due date",
+                               "Exposure (amount × probability)"]
     assert q["Invoice-day chance"].tolist() == ["45%, about 5 in 10", "35%, about 4 in 10",
                                                 "55%, about 6 in 10"]
     assert q["Today's chance"].tolist() == ["62%, about 6 in 10", "80%, about 8 in 10",
                                             "40%, about 4 in 10"]
-    assert set(q["10-day check"]) == {at.session_state["today"]}
-    assert set(q["Days until due"]) == {"10 days until due"}
+    df = C.current_table(at.session_state, C.load_app_data(str(S.app_data_dir())))
+    assert set(df["shown_check"]) == {at.session_state["today"]}
+    assert set(df["due_text"]) == {"10 days until due"}
     assert all(str(c).startswith("Customer ") for c in q["Customer"])
     assert "USD" not in q.to_csv()
 
@@ -872,7 +880,7 @@ def test_a15_today_run_moves_and_before_after_counts():
     assert metrics["Moved up a band"] == "2" and metrics["Moved down a band"] == "1"
     assert metrics["Same band"] == "0"
     ba = next(f for f in frames(at) if "Label" in f.columns).set_index("Label")
-    assert ba.loc["Likely late"].tolist() == [1, 2] and ba.loc["Watch"].tolist() == [2, 1]
+    assert ba.loc["High risk"].tolist() == [1, 2] and ba.loc["Medium risk"].tolist() == [2, 1]
     assert "Estimated late-payment exposure (currency not stated)" in metrics
     assert C.STAGE2_SYNTHETIC in texts(at)
 
@@ -882,7 +890,7 @@ def test_a15_detail_same_invoice_lines_and_labels():
     sbs = next(f for f in frames(at) if INV.COL_A in f.columns).set_index("")
     assert list(sbs.columns) == [INV.COL_A, INV.COL_B]
     assert sbs.loc["Chance of late payment"].tolist() == ["45%, about 5 in 10", "62%, about 6 in 10"]
-    assert sbs.loc["Label"].tolist() == ["Watch", "Likely late"]
+    assert sbs.loc["Label"].tolist() == ["Medium risk", "High risk"]
     # D-102 with each model's own table: country 406 is OK for Model B -> chase
     assert sbs.loc["Action"].tolist() == ["monitor", "chase"]
     assert sbs.loc["Exposure (amount × probability)"].tolist() == [
@@ -1235,9 +1243,9 @@ def test_t028_stage_blocks_lead_with_test_figures():
         "1,002 invoices: 96 ÷ 150 = 64.0%.")
     assert ME.test_cutoff_worked(E["stage1"]) == [
         "Test set, precision at the saved high cut-off (0.203): 90 of the 225 invoices labelled "
-        "Likely late were late: 90 ÷ 225 = 40.0%.",
-        "Test set, recall at the same cut-off: 90 of the 150 late invoices were labelled Likely "
-        "late: 90 ÷ 150 = 60.0%."]
+        "High risk were late: 90 ÷ 225 = 40.0%.",
+        "Test set, recall at the same cut-off: 90 of the 150 late invoices were labelled High "
+        "risk: 90 ÷ 150 = 60.0%."]
     assert ME.test_cutoff_worked(E["stage1_baseline"]) == []
     # no validation file: test figures still show
     assert cells(ME.test_side_by_side(E, None, "stage1"), "AUC", val) == ME.NOT_LOADED
@@ -1259,7 +1267,7 @@ def test_t028_b_vs_a_reliability_ceiling_and_notes():
         "never sees and is for evaluation only (test AUC "
         "0.812): AUC 48.2%, PR-AUC 22.6%, top-20% capture 42.9%.")
     assert ME.d145_note(E, M) == (
-        "The 'Likely late' line for history plus notes (today's score) was set on validation data "
+        "The 'High risk' line for history plus notes (today's score) was set on validation data "
         "where 41% of invoices were late, so on the test set it flags only 8.0%. It was not moved after seeing test results.")
     assert ME.d146_line(E) == (
         "Accepted with a condition: two invoice-day check groups fail our fairness rule; the app "
@@ -1290,7 +1298,7 @@ def test_t028_real_file_wording_from_its_values():
         "the 12,526 invoices: 1,078 ÷ 1,690 = 63.8%.")
     assert ME.d145_note({"fairness": {"model_b": {"groups": {"c": {"ALL": {"flag_rate": 0.0844}}}}}},
                         {"model_b": {"actual_late_rate": 0.4498}}) == (
-        "The 'Likely late' line for history plus notes (today's score) was set on validation data "
+        "The 'High risk' line for history plus notes (today's score) was set on validation data "
         "where 45% of invoices were late, so on the test set it flags only 8.4%. It was not moved after seeing test results.")
     assert ME.d146_line({"fairness": {"stage1": {"review": ["a", "b", "c", "d", "e"]}}}) == (
         "Accepted with a condition: five invoice-day check groups fail our fairness rule; the "
@@ -1420,9 +1428,9 @@ def test_t036_m1_detail_with_test_file_shows_first_clause_only(monkeypatch, tmp_
 
 def test_t036_m5_run_line_shows_score_time_and_due_on_receipt():
     line = today_run.run_line("2026-11-29 15:01:02", "Model", 9654, 1189, 70, "2026-11-29 14:05")
-    assert line.endswith("1,189 Likely late (incl. 70 due on receipt, shown as monitor) "
+    assert line.endswith("1,189 High risk (incl. 70 due on receipt, shown as monitor) "
                          "· scores computed at 14:05")
-    assert today_run.run_line("t", "m", 320, 27) == "t · m · 320 invoices scored · 27 Likely late"
+    assert today_run.run_line("t", "m", 320, 27) == "t · m · 320 invoices scored · 27 High risk"
 
 
 def test_t036_m2_synthetic_caption_above_test_figures_on_trust_page(test_file):

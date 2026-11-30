@@ -77,11 +77,11 @@ def render(data: dict, ds: str) -> None:
     st.subheader("A person approves every message")
     st.write(D.NOTICE)
 
-    st.subheader("Notes and the 10-day check")
     if ds == "ibm_set":
+        st.subheader("Notes and the 10-day check")
         st.write(C.STAGE2_SYNTHETIC)
     else:
-        C.na_box(C.NA_REASONS["no_notes"])
+        C.na_box(C.NA_REASONS["no_notes"], "Notes and the 10-day check")
 
     st.subheader("What this cannot do yet")
     st.markdown("\n".join(f"- {x}" for x in CANNOT_YET))

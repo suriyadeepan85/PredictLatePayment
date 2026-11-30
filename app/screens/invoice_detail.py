@@ -84,14 +84,30 @@ def _finish_draft(action: str):
                        "want to use it." if action == "approve" else "Draft discarded.")
 
 
+BLOCKED_POINTER = "No reminder for this invoice: the reason is in the notices at the top of the page."
+
+
+def blocked(reason: str) -> None:
+    """A blocked reminder draft (12.4): the reason goes to the page's one notice block and the
+    draft panel keeps a short pointer."""
+    C.notice(reason)
+    st.caption(BLOCKED_POINTER)
+
+
+def not_high_chase_text(view: str | None = None) -> str:
+    view = view or C.view_of(st.session_state)
+    return (f"Reminders are offered only for {C.LABELS['high']} invoices with the action "
+            f"\"{C.action_word(C.ACTION_CHASE, view)}\".")
+
+
 def draft_panel(row) -> None:
     ss = st.session_state
     st.subheader("Reminder draft")
     if bool(row.get("due_on_receipt", False)):
-        st.caption(f"{C.DUE_ON_RECEIPT}: no reminder is offered.")
+        blocked(f"{C.DUE_ON_RECEIPT}: no reminder is offered.")
         return
     if row["band"] != "high" or row["action"] != C.ACTION_CHASE:
-        st.caption("Reminders are offered only for Likely late invoices with the action \"chase\".")
+        blocked(not_high_chase_text())
         return
     st.caption(NO_DISPUTE_DATA)
     mod = outreach_module()
@@ -115,7 +131,7 @@ def draft_panel(row) -> None:
         return
     if S.drafts_left(ss) <= 0:
         st.button("Draft reminder", key="draft_btn", disabled=True)
-        st.warning(CAP_MSG)
+        blocked(CAP_MSG)
         return
     st.button("Draft reminder", key="draft_btn", on_click=_make_draft, args=(_invoice_for_draft(row),))
     st.caption(NOTICE)

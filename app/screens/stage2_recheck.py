@@ -236,7 +236,7 @@ def _draft_panel(row, b: dict | None, signals: dict | None) -> None:
     ss = st.session_state
     st.subheader("Reminder draft")
     if b is None:
-        st.caption("Reminders follow the History plus notes action, which is not available.")
+        D.blocked("Reminders follow the History plus notes action, which is not available.")
         return
     mod = D.outreach_module()
     if mod is None:
@@ -245,14 +245,15 @@ def _draft_panel(row, b: dict | None, signals: dict | None) -> None:
     invoice = draft_invoice(row, b, signals)
     reason = mod.refusal_reason(invoice, 0) if hasattr(mod, "refusal_reason") else None
     if (signals or {}).get("open_dispute") == "yes" or reason == OPEN_DISPUTE_NO_REMINDER:
-        st.warning(OPEN_DISPUTE_NO_REMINDER)
+        D.blocked(OPEN_DISPUTE_NO_REMINDER)
         return
     if bool(row.get("due_on_receipt", False)):
-        st.caption(f"{C.DUE_ON_RECEIPT}: no reminder is offered.")
+        D.blocked(f"{C.DUE_ON_RECEIPT}: no reminder is offered.")
         return
     if b["band"] != "high" or b["action"] != C.ACTION_CHASE:
-        st.caption("Reminders are offered only for invoices whose History plus notes label is "
-                   "Likely late with the action \"chase\".")
+        D.blocked("Reminders are offered only for invoices whose History plus notes label is "
+                  f"{C.LABELS['high']} with the action "
+                  f"\"{C.action_word(C.ACTION_CHASE, C.view_of(st.session_state))}\".")
         return
     msg = ss.pop("draft_msg", None)
     if msg:
@@ -270,7 +271,7 @@ def _draft_panel(row, b: dict | None, signals: dict | None) -> None:
         return
     if S.drafts_left(ss) <= 0:
         st.button("Draft reminder", key="s2_draft_btn", disabled=True)
-        st.warning(D.CAP_MSG)
+        D.blocked(D.CAP_MSG)
         return
     st.button("Draft reminder", key="s2_draft_btn", on_click=D._make_draft, args=(invoice,))
     st.caption(D.NOTICE)

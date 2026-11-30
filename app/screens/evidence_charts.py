@@ -51,8 +51,7 @@ def render(data: dict, ds: str) -> None:
     for c in charts:
         _chart(data, c)
     if ds == "invoice_set":
-        st.subheader(BEFORE_AFTER_TITLE)
-        C.na_box(C.NA_REASONS["no_notes"])
+        C.na_box(C.NA_REASONS["no_notes"], BEFORE_AFTER_TITLE)
 
     with st.expander(C.TECH_DETAILS, expanded=False):
         if ds == "ibm_set":

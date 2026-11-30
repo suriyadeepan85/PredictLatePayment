@@ -25,6 +25,14 @@ MAX_WRONG_PASSWORDS = 5     # I8: lockout after 5 wrong tries per session
 DRAFT_CAP = 5               # I8: drafts per session
 DEFAULT_CAPACITY = 10       # 3.3 capacity box default
 
+# Spec 12.1 (D-155): the view toggle. Not a run key: switching view or dataset keeps it, and
+# switching view never touches the run, the lock, the date, cut-offs or drafts.
+VIEW_MODES = ("IT View", "Business View")
+DEFAULT_VIEW_MODE = VIEW_MODES[0]
+# Spec 12.3 (D-157): which stored IBM-set score is shown; display only, never re-scores.
+SCORE_VIEWS = ("10-day check (history plus notes)", "Invoice-day (history only)", "Side by side")
+DEFAULT_SCORE_VIEW = SCORE_VIEWS[0]
+
 # Keys that belong to one dataset's run; Switch dataset clears them (11.1).
 RUN_KEYS = ("stage1_scores", "ibm_scores", "run_log", "selected_invoice", "current_draft",
             "draft_text", "draft_msg", "flt_label", "flt_action", "inv_pick", "sl_medium",
@@ -63,6 +71,24 @@ def init(state: MutableMapping) -> None:
     state.setdefault("today", dt.date.today())
     state.setdefault("dataset", None)
     state.setdefault("run_log", [])
+    state.setdefault("view_mode", DEFAULT_VIEW_MODE)
+    state.setdefault("score_view", DEFAULT_SCORE_VIEW)
+
+
+# ---------------------------------------------------------------- view toggle (12.1, 12.3)
+
+def set_view_mode(state: MutableMapping, mode: str) -> None:
+    """Change only the wording lens. Nothing else in the state is read or written."""
+    if mode not in VIEW_MODES:
+        raise ValueError(mode)
+    state["view_mode"] = mode
+
+
+def set_score_view(state: MutableMapping, choice: str) -> None:
+    """Choose which stored IBM-set score is shown. Never re-scores."""
+    if choice not in SCORE_VIEWS:
+        raise ValueError(choice)
+    state["score_view"] = choice
 
 
 # ---------------------------------------------------------------- password

@@ -40,7 +40,7 @@ BANNED_WORDS = (
 # Refusal reasons, worded for the Draft panel (specs/app.md 3.7).
 REASON_DISPUTE = "Open dispute: no reminder"
 REASON_CAP = f"Draft limit reached: {DRAFT_CAP} drafts per session"
-REASON_NOT_HIGH = "Reminders are offered only for high-band (Likely late) invoices"
+REASON_NOT_HIGH = "Reminders are offered only for high-band (High risk) invoices"
 REASON_REVIEW = "Review: check before acting; no reminder for this invoice"
 REASON_NOT_CHASE = "Reminders are offered only for invoices with the action 'chase'"
 

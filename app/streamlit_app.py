@@ -134,6 +134,11 @@ def _switch():
     S.switch_dataset(ss)
 
 
+def _on_view():
+    """12.1: change only the wording lens; scores, run, lock, date, cut-offs and drafts stay."""
+    S.set_view_mode(ss, ss["view_choice"])
+
+
 def sidebar(data: dict) -> str | None:
     sb = st.sidebar
     sb.title(C.APP_NAME)
@@ -149,6 +154,12 @@ def sidebar(data: dict) -> str | None:
         sb.button("Switch dataset", key="ds_switch", on_click=_switch,
                   help="Unlocks, resets this session's run and shows the other dataset.")
     sb.caption(f"Today: {ss['today']:%b %d, %Y}")
+    sb.subheader("View")
+    sb.radio("View", list(S.VIEW_MODES), key="view_choice", horizontal=True,
+             index=list(S.VIEW_MODES).index(C.view_of(ss)), on_change=_on_view,
+             label_visibility="collapsed",
+             help="IT View: run log, model and cut-off details. Business View: billing words. "
+                  "Switching never re-scores or changes a number.")
     sb.divider()
     sb.caption(C.STATUS_SCORING)
     sb.caption(C.STATUS_DRAFTS)
@@ -171,6 +182,7 @@ SCREENS = {
 
 
 def main() -> None:
+    ss.pop(C.NOTICES_KEY, None)       # a notice block belongs to one run of one page
     if not password_gate():
         return
     try:
@@ -195,8 +207,14 @@ def main() -> None:
         st.warning("The IBM set is not loaded. Switch dataset to continue.")
         return
     S.init_cutoffs(ss, *C.dataset_defaults(data["thresholds"], ds))
-    C.dataset_banner(ds)
+    # 12.6 goal line under the title, 12.4 status strip and the page's one notice block.
+    st.title(C.APP_NAME)
+    st.caption(C.goal_line(ss))
+    C.status_strip(ss, ds, data["cad_to_usd"])
+    notice_box = st.container()
+    C.notices_begin(ss)
     SCREENS[page](data, ds)
+    C.notices_render(notice_box, ss)
 
 
 main()
