@@ -169,6 +169,11 @@ def followup_panel(row) -> None:
     m = ss.pop("fu_msg", None)
     if m:
         (st.success if m[0] == "ok" else st.error)(m[1])
+    if ss.get("fu_for") != (ds, inv):          # a new invoice gets a fresh form (review R-m2)
+        ss["fu_for"] = (ds, inv)
+        ss["fu_note"] = ""
+        ss["fu_date"] = ss["today"]
+        ss.pop("fu_status", None)
     if "fu_date" not in ss:
         ss["fu_date"] = ss["today"]
     a, b = st.columns(2)
