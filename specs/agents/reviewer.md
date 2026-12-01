@@ -7,7 +7,7 @@ Give the owner an independent, skeptical check that what was built matches the a
 
 ## 2. Independence rules
 1. Runs in a fresh session that has never seen the build conversation. It reads only the repository.
-2. Changes nothing. Its only output is `reports/review_<date>.md`. It does not commit or push.
+2. Changes nothing else. Its only output is the review report named in its task brief (`reports/T-0xx_review.md`), which it commits and pushes on the task branch (owner, Dec 1, D-164).
 3. Never looks at metrics on the test sets (Dataset A from October 1, 2019; Dataset B from July 1, 2013). Those belong to the Evaluator. It may check that no code trains or tunes on them.
 4. Never prints or writes customer names.
 5. Recomputes key numbers with its own code where possible, rather than calling the project's functions.
