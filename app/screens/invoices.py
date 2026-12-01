@@ -251,23 +251,46 @@ def _detail_ibm(row, data: dict) -> None:
 
 # ---------------------------------------------------------------- page
 
-CORE_WIDTHS = {"Invoice ID": "small", "Customer": "small", "Label": "small", "Action": "small",
-               C.LABEL_A_COL: "small", C.ACTION_A_COL: "small", "Due date": "small",
-               "Change": "medium"}
+# T-040 fix 1 (12.4): the core columns fit side by side from 1280 px (sidebar open) to 1920 px.
+# The data frame keeps its full column names (tests and the detail read them); only the header
+# shown is shortened, and the full name is in the header's hover help, so nothing is lost.
+# Widths (px) sum to 755 for the invoice set's core columns (850 with Exposure) and 805 for the
+# IBM set's default view (900 with Exposure): the main area is about 780 px at 1280 and 940 px
+# at 1440 with the sidebar open. Invoice and Customer are pinned for wider views (Side by side).
+# (shown header, width in px, hover help)
+COLUMN_LAYOUT = {
+    "Invoice ID": ("Invoice", 80, "Invoice ID"),
+    "Customer": ("Customer", 100, "Masked customer label"),
+    "Label": ("Label", 85, "Risk band label"),
+    "Action": ("Action", 100, "Suggested action"),
+    C.CHANCE_COL: ("Chance late", 130, C.CHANCE_HELP),
+    C.CHANCE_B_COL: ("Today's chance", 130, "Today's chance, 10-day check (history plus notes). "
+                     + C.CHANCE_HELP),
+    C.CHANCE_A_COL: ("Invoice-day chance", 130, "Chance on the invoice day (history only). "
+                     + C.CHANCE_HELP),
+    C.LABEL_A_COL: ("Inv-day label", 85, "Invoice-day label (history only)"),
+    C.ACTION_A_COL: ("Inv-day action", 100, "Invoice-day action (history only)"),
+    C.AMOUNT_USD_COL: ("Amount (USD)", 165, "Amount in USD; CAD amounts converted"),
+    C.AMOUNT_NS_COL: ("Amount", 85, f"Amount ({C.CURRENCY_NOT_STATED})"),
+    "Due date": ("Due date", 90, "Due date as shown in this demo"),
+    "Change": ("Change", 115, "Band move from the invoice day to today"),
+    C.EXPOSURE_COL: ("Exposure", 95, f"{C.EXPOSURE_COL}. {C.EXPOSURE_HELP}"),
+}
+PINNED = ("Invoice ID", "Customer")
 
 
 def column_config(table: pd.DataFrame) -> dict:
-    """Fixed widths and hover help for the core columns (12.4: desktop, no clipped headers)."""
-    cfg = {c: st.column_config.Column(width=w) for c, w in CORE_WIDTHS.items() if c in table}
-    for c in (C.CHANCE_COL, C.CHANCE_A_COL, C.CHANCE_B_COL):
-        if c in table:
-            cfg[c] = st.column_config.TextColumn(help=C.CHANCE_HELP, width="medium")
-    for c in (C.AMOUNT_USD_COL, C.AMOUNT_NS_COL):
-        if c in table:
-            cfg[c] = st.column_config.TextColumn(width="medium")
-    if C.EXPOSURE_COL in table:
-        cfg[C.EXPOSURE_COL] = st.column_config.NumberColumn(help=C.EXPOSURE_HELP, format="%.2f",
-                                                            width="medium")
+    """Short headers, fixed pixel widths and hover help for the core columns (12.4: desktop,
+    no clipped headers, last column visible at 1280 to 1920 px)."""
+    cfg = {}
+    for col, (label, width, help_) in COLUMN_LAYOUT.items():
+        if col not in table:
+            continue
+        kw = {"label": label, "width": width, "help": help_, "pinned": col in PINNED or None}
+        if col == C.EXPOSURE_COL:
+            cfg[col] = st.column_config.NumberColumn(format="%.2f", **kw)
+        else:
+            cfg[col] = st.column_config.Column(**kw)
     return cfg
 
 

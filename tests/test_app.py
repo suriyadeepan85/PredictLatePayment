@@ -1542,16 +1542,19 @@ def test_t039_12_1_view_lock_before_dataset_and_toggle_before_run():
 
 
 def test_t039_12_6_goal_line_changes_with_the_view_numbers_do_not():
+    # T-040: the IT View line is worded per dataset (12.6 v0.6.1, D-161)
+    all_lines = [C.GOAL_LINE["Business View"], *C.GOAL_LINE_IT.values()]
     for ds in S.DATASET_KEYS:
         at = app_for(ds, run=True)
+        it_line = C.GOAL_LINE_IT[ds]
         for page in S.PAGES:
             at = go(at, page)
             caps = [str(c.value) for c in at.caption]
-            assert C.GOAL_LINE["IT View"] in caps and C.GOAL_LINE["Business View"] not in caps, page
+            assert [x for x in all_lines if x in caps] == [it_line], (ds, page)
             m = _metrics(at)
             at = _set_view(at, "Business View")
             caps = [str(c.value) for c in at.caption]
-            assert C.GOAL_LINE["Business View"] in caps and C.GOAL_LINE["IT View"] not in caps, page
+            assert [x for x in all_lines if x in caps] == [C.GOAL_LINE["Business View"]], (ds, page)
             assert _metrics(at) == m, page
             at = _set_view(at, "IT View")
         at = go(at, "Start here")
@@ -1559,17 +1562,54 @@ def test_t039_12_6_goal_line_changes_with_the_view_numbers_do_not():
     assert C.GOAL_LINE["Business View"] == (
         "Spot invoices likely to be paid late, early enough to act, see why, and decide what to do. "
         "A person approves every action.")
-    assert C.GOAL_LINE["IT View"] == (
-        "Two logistic regression models score every open invoice, on invoice day and 10 days before "
-        "the due date, with per-invoice reasons, cut-offs set on validation data, results from a "
-        "single test, and a person approving every action.")
+    assert C.GOAL_LINE_IT["invoice_set"] == (
+        "A logistic regression model scores every open invoice on its invoice day, with per-invoice "
+        "reasons, cut-offs set on validation data, results from a single test, and a person "
+        "approving every action.")
+    assert C.GOAL_LINE_IT["ibm_set"] == C.GOAL_LINE["IT View"] == (
+        "Two logistic regression models (history only, and history plus notes) score every open "
+        "invoice, on invoice day and 10 days before the due date, with per-invoice reasons, cut-offs "
+        "set on validation data, results from a single test, and a person approving every action.")
     assert C.DOMAIN_LINE == (
         "Built for commercial insurance billing; this demo uses public business-to-business invoice "
         "data and synthetic collector notes. The approach carries over, and the models are "
         "retrained on client data.")
     # no goal line before the lock
     at = login(new_app())
-    assert C.GOAL_LINE["IT View"] not in [str(c.value) for c in at.caption]
+    caps = [str(c.value) for c in at.caption]
+    assert not [x for x in all_lines if x in caps]
+
+
+def test_t040_fix1_table_headers_short_widths_fixed_full_names_kept():
+    """Fix 1: shown headers are short with fixed pixel widths; the frame keeps the full column
+    names and the full name is in the hover help, so nothing is lost."""
+    import streamlit as st
+    for ds, sv in (("invoice_set", S.SCORE_VIEWS[0]), ("ibm_set", S.SCORE_VIEWS[0]),
+                   ("ibm_set", S.SCORE_VIEWS[1]), ("ibm_set", S.SCORE_VIEWS[2])):
+        df = (table() if ds == "invoice_set" else
+              C.current_table(app_for("ibm_set", run=True).session_state, data()))
+        if ds == "invoice_set":
+            shown = C.display_table(df.assign(shown_due=df["due_date"]))
+        else:
+            shown = C.ibm_display_table(df, "IT View", sv)
+        cfg = INV.column_config(shown)
+        assert set(cfg) == set(shown.columns), (ds, sv)          # every column has a layout
+        for col, c in cfg.items():
+            label, width, help_ = INV.COLUMN_LAYOUT[col]
+            assert c["label"] == label and c["width"] == width and isinstance(width, int)
+            assert len(label) <= 18, col
+        widths = [INV.COLUMN_LAYOUT[c][1] for c in shown.columns]
+        core = [INV.COLUMN_LAYOUT[c][1] for c in shown.columns if c != C.EXPOSURE_COL]
+        if sv != S.SCORE_VIEWS[2]:
+            assert sum(core) <= 810, (ds, sv, sum(core))          # core fits at 1280 px
+            assert sum(widths) <= 920, (ds, sv, sum(widths))      # all fit at 1440 px
+            assert list(shown.columns)[-1] == C.EXPOSURE_COL
+    assert INV.COLUMN_LAYOUT[C.EXPOSURE_COL][0] == "Exposure"
+    assert C.EXPOSURE_COL in INV.COLUMN_LAYOUT[C.EXPOSURE_COL][2]
+    assert C.CURRENCY_NOT_STATED in INV.COLUMN_LAYOUT[C.AMOUNT_NS_COL][2]
+    # on screen the frame still carries the full names
+    at = app_for("invoice_set", run=True, page="Invoices")
+    assert C.EXPOSURE_COL in frames(at)[0].columns and C.CHANCE_COL in frames(at)[0].columns
 
 
 def test_t039_12_2_labels_single_source_and_action_separate():

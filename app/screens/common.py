@@ -911,9 +911,18 @@ def na_box(reason: str, what: str = "") -> None:
 GOAL_LINE = {
     BUSINESS_VIEW: ("Spot invoices likely to be paid late, early enough to act, see why, and decide "
                     "what to do. A person approves every action."),
-    IT_VIEW: ("Two logistic regression models score every open invoice, on invoice day and 10 days "
-              "before the due date, with per-invoice reasons, cut-offs set on validation data, "
-              "results from a single test, and a person approving every action."),
+    IT_VIEW: ("Two logistic regression models (history only, and history plus notes) score every "
+              "open invoice, on invoice day and 10 days before the due date, with per-invoice "
+              "reasons, cut-offs set on validation data, results from a single test, and a person "
+              "approving every action."),
+}
+# Spec 12.6 v0.6.1 (D-161): the IT View line is worded per dataset. GOAL_LINE[IT_VIEW] is the
+# IBM-set line; the invoice set has one model and no 10-day check.
+GOAL_LINE_IT = {
+    "invoice_set": ("A logistic regression model scores every open invoice on its invoice day, "
+                    "with per-invoice reasons, cut-offs set on validation data, results from a "
+                    "single test, and a person approving every action."),
+    "ibm_set": GOAL_LINE[IT_VIEW],
 }
 DOMAIN_LINE = ("Built for commercial insurance billing; this demo uses public business-to-business "
                "invoice data and synthetic collector notes. The approach carries over, and the "
@@ -949,8 +958,13 @@ def status_strip(state, ds: str, rate: float) -> None:
                 f'{status_strip_text(state, ds, rate)}</div>', unsafe_allow_html=True)
 
 
-def goal_line(state) -> str:
-    return GOAL_LINE[view_of(state)]
+def goal_line(state, ds: str | None = None) -> str:
+    """The goal line for the view; in IT View, worded for the locked dataset (12.6 v0.6.1)."""
+    view = view_of(state)
+    if view == IT_VIEW:
+        ds = ds or (state.get("dataset") if hasattr(state, "get") else None)
+        return GOAL_LINE_IT.get(ds, GOAL_LINE[IT_VIEW])
+    return GOAL_LINE[view]
 
 
 def dataset_banner(ds: str) -> None:

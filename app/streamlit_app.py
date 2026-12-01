@@ -209,7 +209,7 @@ def main() -> None:
     S.init_cutoffs(ss, *C.dataset_defaults(data["thresholds"], ds))
     # 12.6 goal line under the title, 12.4 status strip and the page's one notice block.
     st.title(C.APP_NAME)
-    st.caption(C.goal_line(ss))
+    st.caption(C.goal_line(ss, ds))
     C.status_strip(ss, ds, data["cad_to_usd"])
     notice_box = st.container()
     C.notices_begin(ss)
