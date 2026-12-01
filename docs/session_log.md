@@ -64,3 +64,10 @@ A short, dated summary of each working session (D-106). It gives a fresh session
 - QA T-032 (1 major: jargon outside technical details), review T-035 (2 majors: reliability sentence read validation not test; IBM charts lacked the synthetic caveat), recheck T-038 ready. Merged `ux-first-cut` into main. 281 tests.
 - Owner approved the spec caption wording and the stricter chart-title tests (D-154). Open: second merge items on instruction.
 - Demo script `docs/demo_script.md` written (5 minutes, click by click); Claude Doc "Late Payment Prototype v2" got a "Final results and status" section at the top (Nov 29).
+
+## Nov 30 to Dec 1, 2026
+- Presentations: 13-slide business deck and 32-slide consolidated deck (`docs/presentation/`), with label mapping, app link and password; proposal report written as a Claude Doc in the owner's template.
+- Voice and text: voluntary book only for ROI and pilot scope; involuntary business out of scope.
+- UI build (agents resumed): spec v0.6 and v0.6.1 (sections 12, 13), D-155 to D-162; T-039 and T-040 built, T-041 QA (0 Major), T-042 review (0 Major); fixes for QA m3, m4 and review R-m2; merged to main; deploy package rebuilt and smoke-tested in a clean environment.
+- D-163 chart text "High risk"; D-164 reviewer role file and accepted limits A-011 to A-013; decks and proposal updated to the new labels.
+- Next: owner uploads deploy package v3.1 and checks the live app.

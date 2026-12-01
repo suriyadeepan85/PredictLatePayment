@@ -110,7 +110,7 @@ async function icon(Comp, color) {
   const steps = [["Invoice and payment history", "What we know about the invoice and how this customer has paid before"],
     ["AI estimate", "The model compares it with thousands of past invoices"],
     ["Late-payment probability", "For example 74%: the chance it is paid more than 3 days late"],
-    ["Risk band", "Likely late, Watch or Likely on time"],
+    ["Risk band", "High risk, Medium risk or Low risk"],
     ["Money at risk", "Invoice amount × probability, to rank by cash impact"],
     ["Employee review and action", "Chase, review or monitor; a person decides"],
     ["Outcome and re-check", "New information triggers a second look; outcomes improve the next model"]];
@@ -127,7 +127,7 @@ async function icon(Comp, color) {
   s.addShape(pres.shapes.LINE, { x: 8.0, y: 2.95, w: -0.0, h: 0.15, line: { color: SLATE, width: 1.5 } });
   s.addShape(pres.shapes.LINE, { x: 2.65, y: 3.1, w: 5.35, h: 0, line: { color: SLATE, width: 1.5, beginArrowType: "triangle" } });
   s.addShape(pres.shapes.LINE, { x: 2.65, y: 3.1, w: 0, h: 0.13, line: { color: SLATE, width: 1.5, endArrowType: "triangle" } });
-  s.addNotes("Plain-language walk-through. 1: the inputs are the invoice itself and the customer's payment record up to the invoice date. 2: the model compares this invoice with past invoices whose outcome is known. 3: it gives a probability; late means paid more than 3 calendar days after the due date. 4: the probability is turned into a band. Bands are our own cut-offs on the probability, not labels from the data: the riskiest 20% of invoices are Likely late, the next 30% Watch. 5: amount times probability gives money at risk, used only for ranking; it is not expected loss. 6: an employee decides. 7: outcomes are recorded for retraining.");
+  s.addNotes("Plain-language walk-through. 1: the inputs are the invoice itself and the customer's payment record up to the invoice date. 2: the model compares this invoice with past invoices whose outcome is known. 3: it gives a probability; late means paid more than 3 calendar days after the due date. 4: the probability is turned into a band. Bands are our own cut-offs on the probability, not labels from the data: the riskiest 20% of invoices are High risk, the next 30% Medium risk. 5: amount times probability gives money at risk, used only for ranking; it is not expected loss. 6: an employee decides. 7: outcomes are recorded for retraining.");
 
   // 5 Two stages
   s = content("Two opportunities to identify payment risk", "How it works");
@@ -150,26 +150,26 @@ async function icon(Comp, color) {
   // 6 Dashboard
   pres.addSection({ title: "Using it" });
   s = content("Risk dashboard: where should the business focus?", "Using it");
-  [["9,654", "invoices monitored", "$312.1M face value", NAVY], ["1,189", "Likely late", "$42.0M face value", RED], ["2,777", "Watch", "$90.6M face value", AMB], ["$18.8M", "money at risk, Likely late", "amount × probability", TEAL]].forEach(([v, l, sub, col], i) => {
+  [["9,654", "invoices monitored", "$312.1M face value", NAVY], ["1,189", "High risk", "$42.0M face value", RED], ["2,777", "Medium risk", "$90.6M face value", AMB], ["$18.8M", "money at risk, High risk", "amount × probability", TEAL]].forEach(([v, l, sub, col], i) => {
     const x = 0.5 + i * 2.3;
     card(s, x, 1.2, 2.1, 1.3, MIST, "kpi-" + i);
     T(s, v, { x: x + 0.15, y: 1.3, w: 1.8, h: 0.55, fontSize: 28, bold: true, color: col, fontFace: "Cambria" });
     T(s, l, { x: x + 0.15, y: 1.85, w: 1.85, h: 0.3, fontSize: 12, bold: true, color: INK });
     T(s, sub, { x: x + 0.15, y: 2.13, w: 1.85, h: 0.3, fontSize: 11, color: SLATE });
   });
-  s.addChart(pres.charts.BAR, [{ name: "Invoices", labels: ["Likely late", "Watch", "Likely on time"], values: [1189, 2777, 5688] }], {
+  s.addChart(pres.charts.BAR, [{ name: "Invoices", labels: ["High risk", "Medium risk", "Low risk"], values: [1189, 2777, 5688] }], {
     x: 0.5, y: 2.7, w: 4.6, h: 2.35, barDir: "bar", chartColors: [HEX.red, HEX.amber, HEX.green], invertedColors: [HEX.red, HEX.amber, HEX.green],
     showTitle: true, title: "Invoices by risk band", titleFontSize: 12, titleColor: HEX.navy, titleFontFace: "+mn-lt",
     showValue: true, dataLabelPosition: "outEnd", dataLabelFontSize: 11, dataLabelColor: HEX.ink, dataLabelFontFace: "+mn-lt", dataLabelFormatCode: "#,##0",
     catAxisLabelColor: HEX.ink, catAxisLabelFontSize: 11, catAxisLabelFontFace: "+mn-lt", valAxisHidden: true, valGridLine: { style: "none" }, catGridLine: { style: "none" }, showLegend: false, catAxisOrientation: "maxMin",
   });
   T(s, [{ text: "How to read it", options: { bold: true, color: NAVY, breakLine: true } },
-    { text: "Likely late (high risk): chase these first", options: { bullet: true, breakLine: true } },
-    { text: "Watch (medium risk): review before the due date", options: { bullet: true, breakLine: true } },
-    { text: "Likely on time (low risk): monitor only", options: { bullet: true, breakLine: true } },
+    { text: "High risk (likely late): chase these first", options: { bullet: true, breakLine: true } },
+    { text: "Medium risk (watch): review before the due date", options: { bullet: true, breakLine: true } },
+    { text: "Low risk (likely on time): monitor only", options: { bullet: true, breakLine: true } },
     { text: "Money at risk ranks by cash impact; it is not expected loss", options: { bullet: true } }], { x: 5.4, y: 2.75, w: 4.1, h: 1.75, fontSize: 13, paraSpaceAfter: 4 });
   T(s, "Figures: the prototype's replay of February to May 2020 invoices from the public set; USD, CAD at 0.75.", { x: 5.4, y: 4.6, w: 4.1, h: 0.45, fontSize: 10, color: SLATE });
-  s.addNotes("These are real outputs of the prototype on its replay period (public invoice set, February to May 2020), not illustrative numbers. 9,654 invoices are monitored. 1,189 fall in Likely late with $42.0 million face value; 2,777 in Watch. Money at risk is each invoice's amount times its probability of being late: $18.8 million for the Likely late band. It is a way to rank by cash impact, not a forecast of cash lost: a late invoice is usually still paid, just later. The app's own labels are Likely late, Watch and Likely on time, which correspond to high, medium and low risk.");
+  s.addNotes("These are real outputs of the prototype on its replay period (public invoice set, February to May 2020), not illustrative numbers. 9,654 invoices are monitored. 1,189 fall in High risk with $42.0 million face value; 2,777 in Medium risk. Money at risk is each invoice's amount times its probability of being late: $18.8 million for the High risk band. It is a way to rank by cash impact, not a forecast of cash lost: a late invoice is usually still paid, just later. The app's own labels are High risk, Medium risk and Low risk, which correspond to high, medium and low risk.");
 
   // 7 Why
   s = content("Understanding why an invoice is at risk", "Using it");
@@ -178,7 +178,7 @@ async function icon(Comp, color) {
   T(s, "Customer 0756 · $21,000.72 · 60-day terms", { x: 0.75, y: 1.6, w: 3.9, h: 0.35, fontSize: 14, bold: true, color: NAVY });
   T(s, "74%", { x: 0.75, y: 2.0, w: 1.3, h: 0.6, fontSize: 32, bold: true, color: RED, fontFace: "Cambria" });
   T(s, "chance of paying late", { x: 2.0, y: 2.12, w: 1.5, h: 0.45, fontSize: 11, color: INK });
-  pill(s, 3.45, 2.12, 1.15, "Likely late", RED);
+  pill(s, 3.45, 2.12, 1.15, "High risk", RED);
   T(s, "Why", { x: 0.75, y: 2.75, w: 2, h: 0.3, fontSize: 12, bold: true, color: NAVY });
   [["Paid late on 18 of the last 21 invoices", 2.0], ["Payment terms code NAVQ", 1.25], ["Most recent invoice was paid late", 0.14], ["Past invoices 10 days late on average", 0.13]].forEach(([t, v], i) => {
     const y = 3.05 + i * 0.36;
@@ -194,13 +194,13 @@ async function icon(Comp, color) {
   col2(7.4, "From new information (Stage 2)", AMB, ["Open dispute and reason", "Missing purchase order", "Promise to pay", "Escalation", "Recent contacts and tone"]);
   card(s, 5.1, 4.35, 4.4, 0.7, "FBEFD9", "caveat");
   T(s, "Each invoice shows only the factors that moved its own estimate. Not every factor applies to every invoice.", { x: 5.25, y: 4.35, w: 4.15, h: 0.7, fontSize: 12, valign: "middle" });
-  s.addNotes("This is a real invoice from the prototype's replay, with the customer name masked. The estimate is 74%, in the Likely late band, so the suggested action is to chase. The bars show how strongly each factor pushed the estimate up; the customer's record of paying late on 18 of the last 21 invoices matters most. Stage 1 factors come from history available on the invoice date. Stage 2 adds new operational information from notes. The app shows only the factors that apply to the invoice in front of you.");
+  s.addNotes("This is a real invoice from the prototype's replay, with the customer name masked. The estimate is 74%, in the High risk band, so the suggested action is to chase. The bars show how strongly each factor pushed the estimate up; the customer's record of paying late on 18 of the last 21 invoices matters most. Stage 1 factors come from history available on the invoice date. Stage 2 adds new operational information from notes. The app shows only the factors that apply to the invoice in front of you.");
 
   // 8 Action
   s = content("Helping employees decide what to do next", "Using it");
-  [["A", "Likely late: previous late payments", "Review payment history and consider an early reminder", RED],
-   ["B", "Likely late: missing purchase order", "Contact the customer to get the purchase order", RED],
-   ["C", "Watch: open dispute", "Work with the billing or sales team to resolve it", AMB],
+  [["A", "High risk: previous late payments", "Review payment history and consider an early reminder", RED],
+   ["B", "High risk: missing purchase order", "Contact the customer to get the purchase order", RED],
+   ["C", "Medium risk: open dispute", "Work with the billing or sales team to resolve it", AMB],
    ["D", "New promise to pay", "Check the new information and see whether the risk still holds", SLATE]].forEach(([k, h, a, col], i) => {
     const x = 0.5 + (i % 2) * 4.6, y = 1.2 + Math.floor(i / 2) * 1.3;
     card(s, x, y, 4.4, 1.15, MIST, "scenario-" + k);
@@ -209,7 +209,7 @@ async function icon(Comp, color) {
     T(s, h, { x: x + 0.95, y: y + 0.15, w: 3.35, h: 0.35, fontSize: 13, bold: true, color: NAVY });
     T(s, [{ text: "Action: ", options: { bold: true } }, { text: a }], { x: x + 0.95, y: y + 0.5, w: 3.35, h: 0.55, fontSize: 12 });
   });
-  const flow = [["App suggests and drafts", "Reminder draft from a template", TEAL], ["Employee reviews and edits", "Approves or rejects", NAVY], ["Employee sends", "Outside the app; nothing is sent automatically", GRN]];
+  const flow = [["App suggests and drafts", "Reminder draft from a template", TEAL], ["Employee reviews and edits", "Approves or rejects", NAVY], ["Employee sends (simulated)", "Outbox in the app; nothing leaves it", GRN]];
   flow.forEach(([h, b, col], i) => {
     const x = 0.5 + i * 3.1;
     card(s, x, 3.95, 2.8, 1.05, WHITE, "flow-" + i);
@@ -219,13 +219,13 @@ async function icon(Comp, color) {
     if (i < 2) arrow(s, x + 2.83, 4.47, x + 3.07, 4.47);
   });
   T(s, "Scenarios are illustrative.", { x: 7.0, y: 3.7, w: 2.5, h: 0.22, fontSize: 10, color: SLATE, align: "right" });
-  s.addNotes("Four illustrative scenarios showing how a risk becomes an action. The app maps bands to actions: Likely late means chase, Watch means review, Likely on time means monitor. For flagged invoices it can prepare a reminder draft, filled from a template in the prototype. The employee reviews it, edits or rejects it, and sends it outside the app. The app records drafts and decisions; it never sends anything to a customer.");
+  s.addNotes("Four illustrative scenarios showing how a risk becomes an action. The app maps bands to actions: High risk means chase, Medium risk means review, Low risk means monitor. For flagged invoices it can prepare a reminder draft, filled from a template in the prototype. The employee reviews it, approves or rejects it, and can send it to a simulated Outbox on the Actions page and set a follow-up status. Nothing leaves the app; real sending is a pilot step.");
 
   // 9 Not static
   s = content("Payment risk is not static", "Using it");
   card(s, 0.5, 1.35, 2.6, 2.9, MIST, "before");
   T(s, "Stage 1, invoice day", { x: 0.7, y: 1.5, w: 2.3, h: 0.3, fontSize: 12, color: SLATE });
-  pill(s, 0.8, 1.95, 2.0, "Likely late", RED);
+  pill(s, 0.8, 1.95, 2.0, "High risk", RED);
   T(s, "Customer often paid late in the past", { x: 0.7, y: 2.5, w: 2.25, h: 0.8, fontSize: 13 });
   T(s, "New information arrives", { x: 3.3, y: 1.4, w: 2.2, h: 0.3, fontSize: 13, bold: true, color: NAVY, align: "center" });
   [["Customer confirms a payment date", 1.85], ["Missing PO received", 2.35], ["Dispute resolved or newly opened", 2.85], ["New emails or call notes", 3.35]].forEach(([t, y]) => {
@@ -234,7 +234,7 @@ async function icon(Comp, color) {
     T(s, t, { x: 3.45, y, w: 1.95, h: 0.4, fontSize: 11, valign: "middle", align: "center" });
   });
   arrow(s, 3.12, 2.8, 3.32, 2.8); arrow(s, 5.48, 2.8, 5.95, 2.8);
-  [["Risk goes down", "e.g. PO received, firm payment date", GRN, "Likely on time"], ["Risk stays", "e.g. no reply, no change", RED, "Likely late"], ["Risk goes up", "e.g. new dispute opened", RED, "Likely late, higher"]].forEach(([h, b, col, band], i) => {
+  [["Risk goes down", "e.g. PO received, firm payment date", GRN, "Low risk"], ["Risk stays", "e.g. no reply, no change", RED, "High risk"], ["Risk goes up", "e.g. new dispute opened", RED, "High risk, higher"]].forEach(([h, b, col, band], i) => {
     const y = 1.35 + i * 1.0;
     card(s, 6.0, y, 3.5, 0.9, MIST, "after-" + i);
     T(s, h, { x: 6.15, y: y + 0.08, w: 1.7, h: 0.35, fontSize: 13, bold: true, color: NAVY });
@@ -243,7 +243,7 @@ async function icon(Comp, color) {
   });
   T(s, "Stage 2 re-check, 10 days before due", { x: 6.0, y: 4.35, w: 3.5, h: 0.3, fontSize: 12, color: SLATE, align: "center" });
   T(s, "Illustrative example. The updated estimate can go down, stay the same or go up.", { x: 0.5, y: 4.65, w: 9, h: 0.35, fontSize: 12, italic: true, color: INK });
-  s.addNotes("Illustrative example, not a real invoice. On invoice day the customer's history puts the invoice in Likely late. Over the next weeks, new information arrives. Ten days before the due date, the Stage 2 re-check reads it. The estimate can fall (purchase order received, firm payment date), stay the same, or rise (a dispute is opened). In the prototype's tests, notes moved some individual invoices the wrong way, which is one reason a person always reviews.");
+  s.addNotes("Illustrative example, not a real invoice. On invoice day the customer's history puts the invoice in High risk. Over the next weeks, new information arrives. Ten days before the due date, the Stage 2 re-check reads it. The estimate can fall (purchase order received, firm payment date), stay the same, or rise (a dispute is opened). In the prototype's tests, notes moved some individual invoices the wrong way, which is one reason a person always reviews.");
 
   // 10 Evidence
   pres.addSection({ title: "Trust" });
@@ -266,7 +266,7 @@ async function icon(Comp, color) {
     catAxisLabelColor: HEX.ink, catAxisLabelFontSize: 10, catAxisLabelFontFace: "+mn-lt", valAxisHidden: true, valGridLine: { style: "none" }, catGridLine: { style: "none" }, showLegend: false,
   });
   T(s, [{ text: "Stage 2 (synthetic notes, 320 invoices): ", options: { bold: true } }, { text: "ranking improved 3.7 points; a best case." , options: { breakLine: true } }, { text: "Accuracy: not used. With 13.5% late, calling everything \"on time\" scores 86.5%.", options: {} }], { x: 5.5, y: 4.05, w: 4.0, h: 1.0, fontSize: 11 });
-  s.addNotes("All figures are real test results on months the model never saw. Of 12,526 invoices, 1,690 were paid late. At the Likely late cut-off the model flagged 2,204; 1,020 of them were late (precision 46%), 1,184 were paid on time (false alarms), and it missed 670 late invoices (recall 60%). Calibration: average estimate 12.7% against an actual late rate of 13.5%. Against a simple rule (customers who were late last time), the riskiest 20% by the model holds 1,078 late invoices versus 821 for the rule. Stage 2 on the IBM set with synthetic notes improved ranking quality by 3.7 points (95% interval 0.4 to 7.3); treat it as an upper bound. Accuracy is not reported because it flatters rare outcomes. Fairness: five customer groups are flagged unevenly; in the app they go to human review. Conclusion: good enough to prioritise attention, not to automate decisions.");
+  s.addNotes("All figures are real test results on months the model never saw. Of 12,526 invoices, 1,690 were paid late. At the High risk cut-off the model flagged 2,204; 1,020 of them were late (precision 46%), 1,184 were paid on time (false alarms), and it missed 670 late invoices (recall 60%). Calibration: average estimate 12.7% against an actual late rate of 13.5%. Against a simple rule (customers who were late last time), the riskiest 20% by the model holds 1,078 late invoices versus 821 for the rule. Stage 2 on the IBM set with synthetic notes improved ranking quality by 3.7 points (95% interval 0.4 to 7.3); treat it as an upper bound. Accuracy is not reported because it flatters rare outcomes. Fairness: five customer groups are flagged unevenly; in the app they go to human review. Conclusion: good enough to prioritise attention, not to automate decisions.");
 
   // 11 Responsible use
   s = content("Supporting decisions, not replacing people", "Trust");

@@ -3,9 +3,11 @@
 - Deploy package rebuilt from main and smoke-tested in a clean environment (all pages, both datasets, both views, 0 exceptions); owner uploads it to the private `late-payment-risk-app` repo.
 
 ## Waiting for the owner
-- Accept as known limits: QA m2 (hover help partial), m5 and review R-m3 (name guard narrow), R-m1 (abandoned draft not logged), R-m4 (weak pre-existing test line).
-- Review R-m6: update `specs/agents/reviewer.md` report naming and commit rule to match the briefs.
-- Follow-up: update decks and proposal wording to High/Medium/Low risk (approved, D-156 bullet 8).
+- Upload deploy package v3.1 to the private `late-payment-risk-app` repo and walk through the live URL on desktop.
+
+## Done (Dec 1, early)
+- Known limits accepted as A-011 to A-013; reviewer role file updated (D-164).
+- Decks (`docs/presentation/`) and the proposal doc use High, Medium and Low risk, the two views, the Actions page and simulated send; deck screenshots retaken from the new app.
 
 ## Start here (new session)
 1. Read `CLAUDE.md`, this file, `OPEN_ITEMS.md`, the latest entry in `docs/session_log.md`, then `specs/README.md`.
