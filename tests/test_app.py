@@ -335,7 +335,8 @@ def test_a11_smoke_every_page_both_datasets_and_go_buttons():
     assert "press Lock" in texts(at)
     at = lock(at, "invoice_set")
     assert at.radio(key="page").options == S.PAGES == [
-        "Start here", "Today's run", "Invoices", "Evidence and charts", "Trust and limits"]
+        "Start here", "Today's run", "Invoices", "Actions", "Evidence and charts",
+        "Trust and limits"]
     for ds in S.DATASET_KEYS:
         if ds == "ibm_set":
             at.button(key="ds_switch").click().run()
@@ -1787,3 +1788,305 @@ def test_t039_12_4_one_notice_block_per_page():
     b = _notice_blocks(at)
     assert len(b) == 1 and D.not_high_chase_text("IT View") in b[0] and "Drafts left this session: 5" in b[0]
     assert D.BLOCKED_POINTER in [str(c.value) for c in at.caption]
+
+
+# ---------------------------------------------------------------- T-040: section 13 Actions page
+
+from app.screens import actions as ACT  # noqa: E402
+
+
+def _draft_and_approve(at: AppTest, ds: str = "invoice_set") -> AppTest:
+    key = "draft" if ds == "invoice_set" else "s2_draft"
+    at.button(key=f"{key}_btn").click().run()
+    assert not at.exception, at.exception
+    at.button(key=f"{key}_approve").click().run()
+    assert not at.exception, at.exception
+    return at
+
+
+def _ssd(at: AppTest) -> dict:
+    """The session's actions as a plain mapping for the app.state helpers (AppTest's session
+    state has no setdefault)."""
+    return {S.ACTIONS_KEY: at.session_state[S.ACTIONS_KEY] if S.ACTIONS_KEY in at.session_state else {}}
+
+
+def _acts(at: AppTest, ds: str) -> dict:
+    return S.actions_for(_ssd(at), ds)
+
+
+def _log_codes(at: AppTest, ds: str) -> list[str]:
+    return [r["event_code"] for r in S.log_newest_first(_ssd(at), ds)]
+
+
+def test_t040_13_state_send_only_after_approval_and_never_after_rejection():
+    st_ = {}
+    d = {"invoice_id": "1002", "customer": "Customer 0002",
+         "text": "Subject: Friendly reminder: invoice 1002\n\nHello Customer 0002 team"}
+    a = S.draft_created(st_, "invoice_set", d)
+    with pytest.raises(S.ActionError):
+        S.send_simulated(st_, "invoice_set", a)                   # not approved yet
+    S.approve_draft(st_, "invoice_set", a, d["text"])
+    item = S.send_simulated(st_, "invoice_set", a)
+    assert item["subject"] == "Friendly reminder: invoice 1002" and item["customer"] == "Customer 0002"
+    with pytest.raises(S.ActionError):
+        S.send_simulated(st_, "invoice_set", a)                   # sent once only
+    b = S.draft_created(st_, "invoice_set", d)
+    S.reject_draft(st_, "invoice_set", b)
+    with pytest.raises(S.ActionError):
+        S.send_simulated(st_, "invoice_set", b)                   # rejected: never
+    with pytest.raises(S.ActionError):
+        S.approve_draft(st_, "invoice_set", b, d["text"])         # no approval after rejection
+    acts = S.actions_for(st_, "invoice_set")
+    assert len(acts["outbox"]) == 1
+    assert [r["event_code"] for r in S.log_newest_first(st_, "invoice_set")] == [
+        "draft_rejected", "draft_created", "sent_simulated", "draft_approved", "draft_created"]
+    with pytest.raises(S.ActionError):
+        S.draft_created(st_, "invoice_set", {**d, "customer": "Acme"})   # masked labels only
+
+
+def test_t040_13_send_in_the_detail_moves_the_approved_draft_to_the_outbox():
+    for ds, inv in (("invoice_set", "1002"), ("ibm_set", "2001")):
+        at = detail(ds, inv)
+        assert not [b for b in at.button if b.key == "draft_send"]      # nothing approved yet
+        key = "draft" if ds == "invoice_set" else "s2_draft"
+        at.button(key=f"{key}_btn").click().run()
+        assert not [b for b in at.button if b.key == "draft_send"]      # created, not approved
+        at.button(key=f"{key}_approve").click().run()
+        assert D.APPROVED_MSG in texts(at)
+        assert _acts(at, ds)["outbox"] == []
+        assert at.button(key="draft_send").label == "Send (simulated)"
+        at.button(key="draft_send").click().run()
+        assert not at.exception
+        box = _acts(at, ds)["outbox"]
+        assert len(box) == 1 and box[0]["invoice_id"] == inv
+        assert box[0]["subject"] == f"Friendly reminder: invoice {inv}"
+        assert re.match(r"^Customer \d{4}$", box[0]["customer"])
+        assert D.SENT_MSG in texts(at)
+        assert not [b for b in at.button if b.key == "draft_send"]      # sent once
+        assert _log_codes(at, ds) == ["sent_simulated", "draft_approved", "draft_created"]
+        at = go(at, "Actions")
+        out = [f for f in frames(at) if "Subject" in f.columns][0]
+        assert out["Invoice ID"].tolist() == [inv] and list(out.columns) == [
+            "Invoice ID", "Customer", "Time", "Subject"]
+        assert ACT.OUTBOX_BANNER in [str(w.value) for w in at.warning]
+        assert ACT.SESSION_BANNER in [str(i.value) for i in at.info]
+
+
+def test_t040_13_rejected_draft_cannot_be_sent():
+    at = detail("invoice_set", "1002")
+    at.button(key="draft_btn").click().run()
+    at.button(key="draft_discard").click().run()
+    assert not [b for b in at.button if b.key == "draft_send"]
+    rejected = [d for d in _acts(at, "invoice_set")["drafts"].values() if d["state"] == "rejected"]
+    assert len(rejected) == 1 and rejected[0]["text"] == ""
+    with pytest.raises(S.ActionError):
+        S.send_simulated(_ssd(at), "invoice_set", rejected[0]["draft_id"])
+    assert _acts(at, "invoice_set")["outbox"] == []
+    assert _log_codes(at, "invoice_set") == ["draft_rejected", "draft_created"]
+
+
+def test_t040_13_status_changes_appear_in_the_log_and_leave_the_worklist():
+    at = app_for("invoice_set", run=True, page="Actions")
+    wl = frames(at)[0]
+    assert list(wl.columns) == ["Invoice ID", "Customer", "Label", "Action", "Due date",
+                                "Amount (USD)"]
+    assert set(wl["Label"]) == {"High risk"}
+    assert wl["Due date"].tolist() == sorted(wl["Due date"].tolist())   # oldest due first
+    assert "1002" in wl["Invoice ID"].tolist()
+    # open it from the worklist, set a status in the detail
+    at.selectbox(key="act_pick").set_value("1002").run()
+    at.button(key="act_open").click().run()
+    assert at.session_state["page"] == "Invoices" and at.session_state["selected_invoice"] == "1002"
+    assert at.date_input(key="fu_date").value == at.session_state["today"]      # default today
+    assert at.selectbox(key="fu_status").options == list(S.STATUS_OPTIONS) == [
+        "Contacted", "Promised to pay", "Disputed", "Resolved"]
+    at.selectbox(key="fu_status").set_value("Promised to pay")
+    at.text_input(key="fu_note").set_value("Customer 0002 said next week")
+    at.button(key="fu_set").click().run()
+    assert not at.exception
+    rec = S.status_of(_ssd(at), "invoice_set", "1002")
+    assert rec["status"] == "Promised to pay" and rec["date"] == at.session_state["today"].isoformat()
+    assert rec["note"] == "Customer 0002 said next week"
+    assert "Current status: Promised to pay" in texts(at)
+    at.selectbox(key="fu_status").set_value("Disputed")
+    at.button(key="fu_set").click().run()
+    assert _log_codes(at, "invoice_set") == ["status_set", "status_set"]
+    log = S.log_newest_first(_ssd(at), "invoice_set")
+    assert log[0]["detail"].startswith("Disputed on ") and log[1]["detail"].startswith("Promised to pay")
+    at = go(at, "Actions")
+    wl2 = frames(at)[0]
+    assert "1002" not in wl2["Invoice ID"].tolist() and len(wl2) == len(wl) - 1
+    shown_log = [f for f in frames(at) if "Event" in f.columns][0]
+    assert shown_log["Event"].tolist() == ["status_set", "status_set"]       # IT View: codes
+    assert shown_log["Detail"].iloc[0].startswith("Disputed")
+
+
+def test_t040_13_note_or_edited_draft_with_a_customer_name_is_refused():
+    assert S.name_in_text("Spoke to Acme Holdings Ltd") and S.name_in_text("zeta works", ["Zeta Works"])
+    assert not S.name_in_text("Customer 0002 promised to pay on Friday")
+    with pytest.raises(S.ActionError):
+        S.set_status({}, "invoice_set", "1002", "Customer 0002", "Contacted",
+                     dt.date(2026, 1, 1), "called ZETA WORKS today", names=("Zeta Works",))
+    with pytest.raises(S.ActionError):
+        S.set_status({}, "invoice_set", "1002", "Customer 0002", "Called", dt.date(2026, 1, 1))
+    with pytest.raises(S.ActionError):
+        S.set_status({}, "invoice_set", "1002", "Customer 0002", "Contacted",
+                     dt.date(2026, 1, 1), "x" * (S.NOTE_MAX + 1))
+    at = detail("invoice_set", "1002")
+    at.session_state[D.NAMES_KEY] = ("Zeta Works",)       # as if the app data held a name
+    at.text_input(key="fu_note").set_value("Left a message for Zeta Works")
+    at.button(key="fu_set").click().run()
+    assert D.NAME_IN_NOTE in [str(e.value) for e in at.error]
+    assert S.status_of(_ssd(at), "invoice_set", "1002") is None
+    assert _log_codes(at, "invoice_set") == []
+    # an edited draft that names a customer is not approved and stays open
+    at.button(key="draft_btn").click().run()
+    at.text_area(key="draft_text").set_value(at.text_area(key="draft_text").value
+                                             + "\nCc: Acme Trading Ltd")
+    at.button(key="draft_approve").click().run()
+    assert D.NAME_IN_DRAFT in texts(at)
+    assert at.session_state["current_draft"] is not None
+    assert not [b for b in at.button if b.key == "draft_send"]
+    assert _log_codes(at, "invoice_set") == ["draft_created"]
+
+
+def test_t040_13_name_terms_come_from_the_app_data_and_are_never_shown():
+    terms = C.name_terms(data())
+    rows = data()["stage2_rows"]
+    if rows is not None and "customer_key" in rows:
+        assert set(rows["customer_key"].astype(str)) <= set(terms)
+    assert not [t for t in terms if t.startswith("Customer ")]
+    frame = pd.DataFrame({"customer_label": ["Customer 0001"], "name_customer": ["Zeta Works"]})
+    assert C.name_terms({"stage1_rows": frame}) == ("Zeta Works",)
+    at = app_for("ibm_set", run=True, page="Actions")
+    t = page_text(at)
+    assert not [x for x in at.session_state[D.NAMES_KEY] if x in t]
+
+
+def test_t040_13_csv_holds_only_masked_labels():
+    import csv as _csv
+    import io as _io
+    at = detail("invoice_set", "1002")
+    at = _draft_and_approve(at)
+    at.button(key="draft_send").click().run()
+    at.text_input(key="fu_note").set_value("Customer 0002 asked for a copy")
+    at.button(key="fu_set").click().run()
+    text = S.log_csv(_ssd(at), "invoice_set")
+    rows = list(_csv.DictReader(_io.StringIO(text)))
+    assert list(rows[0].keys()) == list(S.LOG_COLUMNS)
+    assert [r["event_code"] for r in rows] == ["status_set", "sent_simulated", "draft_approved",
+                                               "draft_created"]
+    for r in rows:
+        assert re.match(r"^Customer \d{4}$", r["customer"]), r
+        assert not re.search(r"Customer(?! \d{4})", r["note"] + r["detail"]), r
+    for raw in ("name_customer", "cust_number", "customer_key", "clear_date", "days_late"):
+        assert raw not in text
+    assert "Hello" not in text                     # no draft body in the log
+    # the page offers it as a download, and the download is the same CSV
+    at = go(at, "Actions")
+    btn = [e for e in at.get("download_button")]
+    assert btn, "download button missing"
+    assert ACT.DOWNLOAD_LABEL in str(btn[0].proto)
+    # a non-masked label cannot get into the log at all
+    with pytest.raises(S.ActionError):
+        S.log_event({}, "invoice_set", "status_set", "1", "Zeta Works")
+
+
+def test_t040_13_nothing_calls_a_network_mail_or_file_function(monkeypatch, env):
+    import builtins
+    import socket
+    import smtplib
+    import urllib.request
+    src = (ROOT / "app" / "screens" / "actions.py").read_text() + (ROOT / "app" / "state.py").read_text()
+    for bad in ("smtplib", "socket", "urllib", "requests", "boto3", "httpx", "write_text",
+                "write_bytes", "to_csv(", "mkdir"):
+        assert bad not in src, bad
+    assert not re.search(r"(?<![\w.])open\(|\.open\(", src)
+    at = detail("invoice_set", "1002")
+    at = _draft_and_approve(at)                    # approve keeps the approved draft log (4.8)
+    calls = []
+
+    def refuse(*a, **k):
+        calls.append(a)
+        raise AssertionError("network or mail call")
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    monkeypatch.setattr(smtplib, "SMTP", refuse)
+    monkeypatch.setattr(smtplib, "SMTP_SSL", refuse)
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    real_open = builtins.open
+    writes = []
+
+    def watch_open(file, mode="r", *a, **k):
+        if any(m in str(mode) for m in "wax+"):
+            writes.append(str(file))
+        return real_open(file, mode, *a, **k)
+    monkeypatch.setattr(builtins, "open", watch_open)
+    log_file = env / "logs" / "outreach_drafts.jsonl"
+    before = log_file.read_text()
+    at.button(key="draft_send").click().run()
+    at.button(key="fu_set").click().run()
+    at = go(at, "Actions")
+    at = _set_view(at, "Business View")
+    assert not at.exception
+    assert calls == []
+    assert [w for w in writes if "logs" in w or w.endswith(".csv")] == []
+    assert log_file.read_text() == before          # send and status write nothing
+    assert len(_acts(at, "invoice_set")["outbox"]) == 1
+
+
+def test_t040_13_switching_view_keeps_outbox_and_log_and_never_rescores():
+    for ds, inv in (("invoice_set", "1002"), ("ibm_set", "2001")):
+        at = detail(ds, inv)
+        at = _draft_and_approve(at, ds)
+        at.button(key="draft_send").click().run()
+        at.button(key="fu_set").click().run()
+        for page in ("Invoices", "Actions", "Today's run", "Start here"):
+            at = go(at, page)
+            snap = json.dumps(at.session_state["actions"], sort_keys=True, default=str)
+            before, calls = _snapshot(at), list(fake_predict.CALLS)
+            at = _set_view(at, "Business View")
+            assert json.dumps(at.session_state["actions"], sort_keys=True, default=str) == snap
+            assert _snapshot(at) == before and fake_predict.CALLS == calls, (ds, page)
+            if page == "Actions":
+                lg = [f for f in frames(at) if "Event" in f.columns][0]
+                assert lg["Event"].tolist() == ["Status set", "Sent (simulated)", "Draft approved",
+                                                "Draft created"]
+                wl = frames(at)[0]
+                assert set(wl["Action"]) <= {"Contact early", "Check first", "Keep an eye on"}
+            at = _set_view(at, "IT View")
+            assert json.dumps(at.session_state["actions"], sort_keys=True, default=str) == snap
+            if page == "Actions":
+                lg = [f for f in frames(at) if "Event" in f.columns][0]
+                assert lg["Event"].tolist() == ["status_set", "sent_simulated", "draft_approved",
+                                                "draft_created"]
+                wl = frames(at)[0]
+                assert set(wl["Action"]) <= {"chase", "review", "monitor"}
+
+
+def test_t040_13_switch_dataset_keeps_each_log_and_shows_only_the_locked_one():
+    at = detail("invoice_set", "1002")
+    at = _draft_and_approve(at)
+    at.button(key="draft_send").click().run()
+    at.button(key="ds_switch").click().run()
+    assert at.session_state["dataset"] == "ibm_set"
+    at = go(at, "Actions")
+    t = page_text(at)
+    assert "1002" not in t and ACT.EMPTY_OUTBOX in t and ACT.EMPTY_LOG in t
+    assert len(_acts(at, "invoice_set")["outbox"]) == 1          # kept, not shown
+    assert S.log_csv(_ssd(at), "ibm_set").strip() == ",".join(S.LOG_COLUMNS)
+
+
+def test_t040_13_actions_page_before_the_run_and_one_notice_block():
+    for ds in S.DATASET_KEYS:
+        at = app_for(ds, page="Actions")
+        b = _notice_blocks(at)
+        assert len(b) == 1 and C.NOT_SCORED in b[0]
+        assert at.button(key="act_go_run")
+        assert ACT.SESSION_BANNER in [str(i.value) for i in at.info]
+        at = run_batch(at)
+        at = go(at, "Actions")
+        assert len(_notice_blocks(at)) <= 1
+        wl = frames(at)[0]
+        assert all(str(c).startswith("Customer ") for c in wl["Customer"])
+        amount = "Amount (USD)" if ds == "invoice_set" else C.AMOUNT_NS_COL
+        assert list(wl.columns)[-1] == amount

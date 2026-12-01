@@ -448,7 +448,7 @@ def sess():
 @real
 def test_app_every_page_renders_both_datasets(sess):
     assert all(v == [] for v in sess["excs"].values()), sess["excs"]
-    assert len(sess["excs"]) == 10
+    assert len(sess["excs"]) == 12
 
 
 @real
