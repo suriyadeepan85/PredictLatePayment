@@ -267,7 +267,7 @@ def _draft_panel(row, b: dict | None, signals: dict | None) -> None:
         st.caption(D.NOTICE)
         a, c = st.columns(2)
         a.button("Approve", key="s2_draft_approve", on_click=D._finish_draft, args=("approve",))
-        c.button("Discard", key="s2_draft_discard", on_click=D._finish_draft, args=("discard",))
+        c.button("Reject", key="s2_draft_discard", on_click=D._finish_draft, args=("discard",))
         return
     if S.drafts_left(ss) <= 0:
         st.button("Draft reminder", key="s2_draft_btn", disabled=True)
