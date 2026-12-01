@@ -1,10 +1,12 @@
-## Paused (Nov 30, 6:34 pm, owner: hold until tokens reset)
-- Branch `ui-dual-lens`: spec v0.6 (sections 12 and 13) and D-155 to D-160, D-031 approved; brief `tasks/T-039.md` ready. No app code changed yet.
-- Resume: start the App Engineer on T-039; then owner check, QA, review, merge; deploy refresh and live walkthrough; then section 13 (Actions page) as its own task; then update decks and proposal to High/Medium/Low risk.
+## Done (Nov 30, evening)
+- Merged `ui-dual-lens` to main (1c81f21): dual-lens view (IT default), High/Medium/Low risk labels, IBM score switch, status strip, goal line, Actions page with simulated send (T-039 to T-042; D-155 to D-162). 335 tests pass; QA and review: no Major findings.
+- Deploy package rebuilt from main and smoke-tested in a clean environment (all pages, both datasets, both views, 0 exceptions); owner uploads it to the private `late-payment-risk-app` repo.
 
-# Status
-
-**Last checkpoint:** November 29, 2026, evening ET
+## Waiting for the owner
+- QA m1: approve refreshing the "Likely late" sentence in `app/data/charts/charts.json` (and its QA test, review R-m5).
+- Accept as known limits: QA m2 (hover help partial), m5 and review R-m3 (name guard narrow), R-m1 (abandoned draft not logged), R-m4 (weak pre-existing test line).
+- Review R-m6: update `specs/agents/reviewer.md` report naming and commit rule to match the briefs.
+- Follow-up: update decks and proposal wording to High/Medium/Low risk (approved, D-156 bullet 8).
 
 ## Start here (new session)
 1. Read `CLAUDE.md`, this file, `OPEN_ITEMS.md`, the latest entry in `docs/session_log.md`, then `specs/README.md`.
