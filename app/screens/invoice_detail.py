@@ -58,6 +58,15 @@ def draft_for(mod, invoice: dict, drafts_used: int) -> dict | None:
     return state_currency(d, invoice)
 
 
+# Unmasked names or identifiers from the app data (C.name_terms), set once per session by the
+# app; used only to refuse free text that holds one, never shown.
+NAMES_KEY = "_name_terms"
+
+
+def _dataset() -> str:
+    return st.session_state.get("dataset") or S.DATASET_KEYS[0]
+
+
 def _make_draft(invoice: dict):
     ss = st.session_state
     mod = outreach_module()
@@ -66,22 +75,108 @@ def _make_draft(invoice: dict):
     d = draft_for(mod, invoice, ss["drafts_used"])
     if d and d.get("text"):
         S.count_draft(ss)
-        ss["current_draft"] = {**d, "invoice_id": d.get("invoice_id", invoice["invoice_id"]),
-                               "customer": d.get("customer", invoice["customer"])}
+        current = {**d, "invoice_id": d.get("invoice_id", invoice["invoice_id"]),
+                   "customer": d.get("customer", invoice["customer"])}
+        # 13: every draft created goes to the session's action log.
+        current["draft_id"] = S.draft_created(ss, _dataset(), current)
+        ss["current_draft"] = current
         ss["draft_text"] = d["text"]
     else:
         ss["draft_msg"] = "No draft was made for this invoice."
 
 
+APPROVED_MSG = ("Approved. Nothing was sent. Use \"Send (simulated)\" below to place it in the "
+                "Outbox on the Actions page.")
+NAME_IN_DRAFT = ("Not approved: the draft names a customer. Use the masked label only "
+                 "(for example \"Customer 0001\").")
+
+
 def _finish_draft(action: str):
     ss = st.session_state
+    names = ss.get(NAMES_KEY, ())
     d = ss.get("current_draft")
+    ds = _dataset()
+    if d and d.get("draft_id"):
+        try:
+            if action == "approve":
+                S.approve_draft(ss, ds, d["draft_id"], ss.get("draft_text", d.get("text", "")), names)
+            else:
+                S.reject_draft(ss, ds, d["draft_id"])
+        except S.ActionError:
+            if action == "approve":
+                ss["draft_msg"] = NAME_IN_DRAFT
+                return                       # the draft stays open for editing
     mod = outreach_module()
     if d and mod is not None and hasattr(mod, "log_draft"):
         mod.log_draft(d, action, ss["session_id"])
     ss["current_draft"] = None
-    ss["draft_msg"] = ("Approved. Nothing was sent; copy the text into your own email if you "
-                       "want to use it." if action == "approve" else "Draft discarded.")
+    ss["draft_msg"] = APPROVED_MSG if action == "approve" else "Draft discarded."
+
+
+# ---------------------------------------------------------------- send and status (13)
+
+SEND_LABEL = "Send (simulated)"
+SENT_MSG = "Placed in the Outbox on the Actions page (simulated: nothing leaves the app)."
+STATUS_HEADING = "Follow-up status"
+NAME_IN_NOTE = "Not saved: the note names a customer. Use the masked label only."
+
+
+def _send(draft_id: str):
+    ss = st.session_state
+    try:
+        S.send_simulated(ss, _dataset(), draft_id)
+        ss["send_msg"] = SENT_MSG
+    except S.ActionError:
+        ss["send_msg"] = "Only an approved draft can be sent (simulated)."
+
+
+def _set_status(invoice_id: str, customer: str):
+    ss = st.session_state
+    names = ss.get(NAMES_KEY, ())
+    when = ss.get("fu_date") or ss["today"]
+    try:
+        rec = S.set_status(ss, _dataset(), invoice_id, customer, ss.get("fu_status"), when,
+                           ss.get("fu_note", ""), names)
+        ss["fu_msg"] = ("ok", f"Status set: {rec['status']} on {rec['date']}.")
+        ss["fu_note"] = ""
+    except S.ActionError as exc:
+        text = NAME_IN_NOTE if "names a customer" in str(exc) else f"Not saved: {exc}."
+        ss["fu_msg"] = ("error", text)
+
+
+def followup_panel(row) -> None:
+    """Send (simulated) for an approved draft, and the follow-up status control (13). Shown for
+    every invoice in the detail, below the draft panel."""
+    ss = st.session_state
+    inv, cust = str(row["invoice_id"]), str(row["customer"])
+    ds = _dataset()
+    msg = ss.pop("send_msg", None)
+    if msg:
+        st.info(msg)
+    pending = S.approved_unsent(ss, ds, inv)
+    if pending is not None:
+        st.caption(f"Approved draft ready: {pending['subject']}")
+        st.button(SEND_LABEL, key="draft_send", on_click=_send, args=(pending["draft_id"],),
+                  type="primary")
+    sent = [o for o in S.actions_for(ss, ds)["outbox"] if o["invoice_id"] == inv]
+    if sent:
+        st.caption(f"Sent (simulated) {len(sent)} time(s); last at {sent[-1]['time'][11:16]}.")
+
+    st.subheader(STATUS_HEADING)
+    cur = S.status_of(ss, ds, inv)
+    st.caption(f"Current status: {cur['status']} on {cur['date']}" if cur else
+               "No status yet.")
+    m = ss.pop("fu_msg", None)
+    if m:
+        (st.success if m[0] == "ok" else st.error)(m[1])
+    if "fu_date" not in ss:
+        ss["fu_date"] = ss["today"]
+    a, b = st.columns(2)
+    a.selectbox("Status", list(S.STATUS_OPTIONS), key="fu_status")
+    b.date_input("Date", key="fu_date")
+    st.text_input("Short note (no customer names; masked labels only)", key="fu_note",
+                  max_chars=S.NOTE_MAX)
+    st.button("Set status", key="fu_set", on_click=_set_status, args=(inv, cust))
 
 
 BLOCKED_POINTER = "No reminder for this invoice: the reason is in the notices at the top of the page."

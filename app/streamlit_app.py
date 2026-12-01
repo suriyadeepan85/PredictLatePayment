@@ -5,7 +5,7 @@ Run: ``streamlit run app/streamlit_app.py``. Settings: ``APP_PASSWORD``
 
 One dataset at a time (11.1): the reviewer locks "the invoice set" or "the IBM set" in the
 sidebar; every page then shows only that dataset. Pages: Start here, Today's run, Invoices,
-Evidence and charts, Trust and limits.
+Actions, Evidence and charts, Trust and limits.
 """
 from __future__ import annotations
 
@@ -22,7 +22,8 @@ import streamlit as st  # noqa: E402
 
 from app import state as S  # noqa: E402
 from app.screens import common as C  # noqa: E402
-from app.screens import evidence_charts, invoices, start_here, today_run, trust_limits  # noqa: E402
+from app.screens import actions, evidence_charts, invoices, start_here, today_run, trust_limits  # noqa: E402
+from app.screens import invoice_detail as D  # noqa: E402
 
 st.set_page_config(page_title=C.APP_NAME, layout="wide")
 ss = st.session_state
@@ -176,6 +177,7 @@ SCREENS = {
     "Start here": start_here.render,
     "Today's run": today_run.render,
     "Invoices": invoices.render,
+    "Actions": actions.render,
     "Evidence and charts": evidence_charts.render,
     "Trust and limits": trust_limits.render,
 }
@@ -193,6 +195,8 @@ def main() -> None:
     notes = check_notes_at_startup(data)
     data = {**data, "load_notes": notes_loader(notes), "stage1_scorer": stage1_scorer(data),
             "ibm_scorer": ibm_scorer(data)}
+    if D.NAMES_KEY not in ss:
+        ss[D.NAMES_KEY] = C.name_terms(data)    # 13: refuse names in notes and drafts
     page = sidebar(data)
     if notes is not None and notes["error"] is not None:
         st.sidebar.warning(f"Notes file refused at start-up ({type(notes['error']).__name__}): "

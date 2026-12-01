@@ -997,3 +997,23 @@ def model_context(data: dict, ds: str, cutoffs: dict) -> list[str]:
         lines.append(f"Invoice-day score (Model A) keeps its saved cut-offs: medium {a_med:.3f}, "
                      f"high {a_high:.3f}")
     return lines
+
+
+# ---------------------------------------------------------------- actions (13)
+
+def name_terms(data: dict) -> tuple:
+    """Unmasked customer names or identifiers held in the app data, used only to refuse a note or
+    an edited draft that contains one (13: masking rules apply to free text). Never shown. The
+    app data holds masked labels only, so this is usually just the hashed customer keys."""
+    out: set[str] = set()
+    for key in ("stage1_rows", "stage2_rows"):
+        frame = data.get(key)
+        if frame is None:
+            continue
+        for col in frame.columns:
+            c = str(col).lower()
+            if c == "customer_label":
+                continue
+            if "name" in c or c in ("customer_key", "cust_number"):
+                out.update(str(v).strip() for v in frame[col].dropna().unique() if str(v).strip())
+    return tuple(sorted(out))
