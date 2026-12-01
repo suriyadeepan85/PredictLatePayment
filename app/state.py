@@ -348,6 +348,16 @@ def status_of(state: MutableMapping, dataset: str, invoice_id) -> dict | None:
     return actions_for(state, dataset)["status"].get(str(invoice_id))
 
 
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_safe(value):
+    """Neutralise spreadsheet formulas: a text cell starting with = + - @ gets a leading apostrophe."""
+    if isinstance(value, str) and value.startswith(_FORMULA_START):
+        return "'" + value
+    return value
+
+
 def log_csv(state: MutableMapping, dataset: str) -> str:
     """The action log as CSV text, newest first, masked labels only (built in memory)."""
     buf = io.StringIO()
@@ -355,5 +365,5 @@ def log_csv(state: MutableMapping, dataset: str) -> str:
     w.writeheader()
     for r in log_newest_first(state, dataset):
         _check_customer(r["customer"])
-        w.writerow(r)
+        w.writerow({k: _csv_safe(v) for k, v in r.items()})
     return buf.getvalue()

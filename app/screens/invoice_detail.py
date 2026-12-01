@@ -110,7 +110,7 @@ def _finish_draft(action: str):
     if d and mod is not None and hasattr(mod, "log_draft"):
         mod.log_draft(d, action, ss["session_id"])
     ss["current_draft"] = None
-    ss["draft_msg"] = APPROVED_MSG if action == "approve" else "Draft discarded."
+    ss["draft_msg"] = APPROVED_MSG if action == "approve" else "Draft rejected."
 
 
 # ---------------------------------------------------------------- send and status (13)

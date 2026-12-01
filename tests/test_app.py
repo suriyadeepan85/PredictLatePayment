@@ -2090,3 +2090,11 @@ def test_t040_13_actions_page_before_the_run_and_one_notice_block():
         assert all(str(c).startswith("Customer ") for c in wl["Customer"])
         amount = "Amount (USD)" if ds == "invoice_set" else C.AMOUNT_NS_COL
         assert list(wl.columns)[-1] == amount
+
+
+def test_t041_m4_csv_neutralises_formulas():
+    import app.state as S
+    assert S._csv_safe("=HYPERLINK(1)") == "'=HYPERLINK(1)"
+    assert S._csv_safe("+1") == "'+1" and S._csv_safe("@x") == "'@x"
+    assert S._csv_safe("Customer 0001") == "Customer 0001"
+    assert S._csv_safe(42) == 42
