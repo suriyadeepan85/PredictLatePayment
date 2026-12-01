@@ -438,7 +438,7 @@ def test_12_2_gloss_only_in_business_view_detail(env):
 @pytest.mark.parametrize("ds", S.DATASET_KEYS)
 def test_12_2_old_label_words_gone_from_screens(env, ds):
     """No "Likely late", "Likely on time" or "Watch" as a label on any page, either view.
-    Text from the guarded charts.json is reported separately (see the report)."""
+    Since the m1 fix (owner, Nov 30), chart text is checked too."""
     at = fresh(ds)
     hits = {}
     charts = json.loads((REAL_DATA / "charts" / "charts.json").read_text())
@@ -450,26 +450,26 @@ def test_12_2_old_label_words_gone_from_screens(env, ds):
             t = _texts(at)
             for m in OLD_LABEL_RE.finditer(t):
                 ctx = t[max(0, m.start() - 60): m.end() + 20]
-                from_charts = any(s in chart_text for s in [t[max(0, m.start() - 40):m.end()]])
-                if not from_charts:
-                    hits.setdefault(f"{view}:{page}", []).append(ctx)
+                hits.setdefault(f"{view}:{page}", []).append(ctx)   # no exemption since the m1 fix
     assert hits == {}, hits
 
 
 @real
 def test_12_2_old_label_left_only_in_guarded_charts_json(env):
-    """Finding m1 (reports/T-041_qa.md): the one old label word still on a screen comes from the
-    guarded app/data/charts/charts.json (invoice-set fairness chart text), shown in both views.
-    This test pins that fact so a fix (or an approved exception) is visible."""
+    """Finding m1 (reports/T-041_qa.md) fixed with owner approval (Nov 30, 9:11 pm): the
+    invoice-set fairness chart text now says "flagged High risk"; no old label is left."""
     charts = json.loads((REAL_DATA / "charts" / "charts.json").read_text())
+    texts = [c.get("business_meaning", "") for ds in charts.values() if isinstance(ds, list) for c in ds]
+    assert not any("Likely late" in t for t in texts)
     hits = [c["file"] for c in charts["invoice_set"]
-            if "flagged Likely late" in c.get("business_meaning", "")]
+            if "flagged High risk" in c.get("business_meaning", "")]
     assert hits == ["invoice_set_fairness.png"], hits
     at = fresh("invoice_set", run=False)
     for view in C.VIEWS:
         set_view(at, view)
         goto(at, "Evidence and charts")
-        assert "flagged Likely late" in _texts(at), view
+        assert "flagged Likely late" not in _texts(at), view
+        assert "flagged High risk" in _texts(at), view
 
 
 @real

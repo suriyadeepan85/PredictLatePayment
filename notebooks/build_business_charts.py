@@ -321,7 +321,7 @@ for ds, k in DS.items():
     add(ds, f"{ds}_fairness.png", title,
         "Each bar is a group of customers. The bar shows how often an invoice paid on time is wrongly flagged as late in that group, compared with all invoices (1.0 means the same as everyone). "
         "A group is marked for review only when its false alarms are more than 1.25 times the overall rate and it is flagged more than 1.25 times as often as it really pays late. Purple bars are marked for review." + hist_note,
-        (f"Every invoice is still scored. Invoices in the marked groups ({nm_rev}) that are flagged Likely late are always sent to a person to review, never chased. " if nrev else
+        (f"Every invoice is still scored. Invoices in the marked groups ({nm_rev}) that are flagged High risk are always sent to a person to review, never chased. " if nrev else
          "No group needs extra review at the saved alert line, so flags can be used the same way across these groups. ") +
         "This checks only the groups listed; it does not prove the model is fair in every way, and a person still approves every message.")
 

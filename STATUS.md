@@ -3,7 +3,6 @@
 - Deploy package rebuilt from main and smoke-tested in a clean environment (all pages, both datasets, both views, 0 exceptions); owner uploads it to the private `late-payment-risk-app` repo.
 
 ## Waiting for the owner
-- QA m1: approve refreshing the "Likely late" sentence in `app/data/charts/charts.json` (and its QA test, review R-m5).
 - Accept as known limits: QA m2 (hover help partial), m5 and review R-m3 (name guard narrow), R-m1 (abandoned draft not logged), R-m4 (weak pre-existing test line).
 - Review R-m6: update `specs/agents/reviewer.md` report naming and commit rule to match the briefs.
 - Follow-up: update decks and proposal wording to High/Medium/Low risk (approved, D-156 bullet 8).
