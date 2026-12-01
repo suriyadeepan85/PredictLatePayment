@@ -9,7 +9,7 @@ const HEX = { navy: "0B3C5D", teal: "1D7874", amber: "E09F3E", red: "B5462F", gr
 const THEME = { name: "Receivables", headFontFace: "Cambria", bodyFontFace: "Calibri",
   colors: { dk1: HEX.ink, lt1: HEX.white, dk2: HEX.navy, lt2: HEX.mist, accent1: HEX.teal, accent2: HEX.amber, accent3: HEX.red, accent4: HEX.green, accent5: HEX.slate, accent6: "E9C46A", hlink: HEX.teal, folHlink: HEX.slate } };
 const CROPS = "/home/claude/deck/crops/";
-const SIZE = { today: [1650, 1320], inv_table: [1650, 1080], inv_detail: [1650, 960], evid_bars: [1650, 1060], evid_curve: [1650, 1280], ibm_detail: [1650, 1080], trust: [1650, 1500], start: [2130, 1300] };
+const SIZE = { today: [1650, 1320], inv_table: [1650, 1080], inv_detail: [1650, 960], evid_bars: [1650, 1060], evid_curve: [1650, 1280], ibm_detail: [1650, 1080], trust: [1650, 1500], start: [2130, 1300], actions: [1020, 1120] };
 const PROP = "PROPOSED FOR ENTERPRISE IMPLEMENTATION";
 const NC = "NOT CONFIRMED IN PROJECT MATERIALS";
 
@@ -186,6 +186,14 @@ async function icon(Comp, color) {
   demo.forEach(([t, st], i) => { const col = i < 5 ? 0 : 1, row = i % 5, x = 0.5 + col * 4.6, y = 1.1 + row * 0.75; card(s, x, y, 4.4, 0.62, MIST); s.addShape(pres.shapes.OVAL, { x: x + 0.12, y: y + 0.13, w: 0.36, h: 0.36, fill: { color: TEAL }, line: { type: "none" } }); T(s, String(i + 1), { x: x + 0.12, y: y + 0.13, w: 0.36, h: 0.36, fontSize: 12, bold: true, color: WHITE, align: "center", valign: "middle" }); T(s, t, { x: x + 0.6, y, w: 2.45, h: 0.62, fontSize: 11.5, valign: "middle" }); T(s, st, { x: x + 3.05, y, w: 1.25, h: 0.62, fontSize: 10, bold: true, color: st === "Built" ? GRN : AMB, valign: "middle", align: "right" }); });
   s.addNotes("Demo script, about five minutes, matching docs/demo_script.md. 1: open the app and lock the invoice set. 2: on Today's run press 'Run today's batch' and read the summary. 3: go to Invoices; the riskiest invoice is selected. 4 and 5: read its probability, band, action and 'why this invoice'. 6: switch dataset to the IBM set; this is where the 10-day check lives. 7: open an invoice and show the side-by-side 'history only' versus 'history plus notes'. 8: pick a chase invoice and create a reminder draft. 9: approve it, press Send (simulated), set a follow-up status, then open the Actions page to show the worklist, the Outbox and the action log with its CSV download; point out that nothing leaves the app. 10: be honest here: the app does not show each invoice's eventual outcome; outcomes are compared in aggregate on the Evidence page, using the test set. Steps 6 and 7 use a different invoice from steps 3 to 5 because the two checks use different public datasets. If the app is asleep, open it ten minutes early.");
 
+  // Actions page
+  s = content("The Actions page: from draft to follow-up", "B Application");
+  shot(s, "actions", 0.5, 1.05, 4.3, 3.95);
+  bullets(s, [{ text: "What a collector does here", options: { bold: true, color: NAVY } }, "Worklist: High risk invoices with no follow-up yet, oldest due date first (1,119 in the replay)", "Open one in Invoices: approve or reject its reminder draft", "Send (simulated): the draft moves to the Outbox; nothing leaves the app", "Set status: Contacted, Promised to pay, Disputed or Resolved, with a date and a note", "Action log: every step, newest first, with a CSV download (masked names only)"], { x: 5.0, y: 1.1, w: 4.5, h: 3.2, fontSize: 12.5 });
+  card(s, 5.0, 4.35, 4.5, 0.65, "FBEFD9");
+  T(s, "Kept for the browser session only. In a client deployment this becomes real sending with an audit log and a database.", { x: 5.12, y: 4.35, w: 4.3, h: 0.65, fontSize: 10.5, valign: "middle" });
+  s.addNotes("This is the real Actions page, added after the first demo cut. The worklist lists High risk invoices that nobody has acted on yet, oldest due date first. From here a collector opens the invoice, approves or rejects the reminder draft, presses Send (simulated) so the draft lands in the Outbox, and records a follow-up status such as Promised to pay with a date and a short note. Every step lands in the action log, which can be downloaded as a CSV with masked customer labels only. Be clear: this is simulated and kept for the browser session only; in a client deployment the same flow sends real emails after approval and stores everything in a database with an audit trail.");
+
   // ============ C
   divider("C", "Technical implementation", "How the system works inside: data, features, model, thresholds, explanations and evidence.", "C Technical");
 
@@ -305,6 +313,22 @@ async function icon(Comp, color) {
   legend(s);
   s.addNotes("Two diagrams. Left is what exists: public files, notebooks that clean the data and train, frozen models with pre-computed files, a private GitHub repo and the Streamlit app on Streamlit Community Cloud. Right is a proposed target inside a client's IT estate; none of it exists yet. Source systems such as ERP or billing, customer master, CRM or collections and payment history feed an integration layer and the client's data platform or warehouse. Feature preparation uses the same rules as the prototype. A prediction service exposes score() as an API, the app frontend reads it, and an enterprise database keeps scores, actions and outcomes. Identity with single sign-on and roles, and monitoring with an audit trail, wrap around everything. We do not assume a technology stack: the boxes are roles that map onto whatever the client already runs.");
 
+  // What changes for a real client
+  s = content("What changes in a real client application", "D Enterprise");
+  tag(s, PROP);
+  s.addTable([[{ text: "Area", options: { bold: true, color: WHITE, fill: { color: HEX.navy } } }, { text: "Prototype (built)", options: { bold: true, color: WHITE, fill: { color: HEX.teal } } }, { text: "Client application", options: { bold: true, color: WHITE, fill: { color: HEX.amber } } }],
+    ["Default view", "IT View, for the judge", "By role: collectors on Business View, IT and model owners on IT View"],
+    ["Data", "Two public datasets, replayed dates", "One client dataset, nightly extract; real dates; voluntary book only"],
+    ["Terms", "Generic invoices", "Insurance terms: policy, broker, endorsement, cancellation notice"],
+    ["Models and notes", "Trained on public data; synthetic notes", "Retrained on client data with real notes; notes model only if it beats history only"],
+    ["Sending", "Simulated Outbox", "Real email after approval, through the client's mail system, audited"],
+    ["Storage and access", "Browser session; one password", "Database for drafts, statuses, outcomes; single sign-on with roles"],
+    ["Outcomes", "Totals on the Evidence page", "Per-invoice paid date vs prediction; drift monitoring, retraining"],
+    [{ text: "Client-specific features", options: { bold: true } }, "Not built", { text: "Chosen in discovery per client (examples): broker or agency portal feed, payment-plan offers, cancellation-notice workflow aligned to the client's rules, multi-currency, regional or state rules, link to the client's collections or CRM tool", options: { italic: true } }]],
+    { x: 0.5, y: 1.25, w: 9.0, colW: [1.7, 2.6, 4.7], fontSize: 9.5, color: HEX.ink, border: { type: "solid", color: HEX.grid, pt: 0.5 }, rowH: 0.36, fontFace: "Calibri" });
+  T(s, "The core stays the same for every client: scoring, reasons, worklist and a person approving every action.", { x: 0.5, y: 4.95, w: 9, h: 0.25, fontSize: 10.5, italic: true, color: SLATE });
+  s.addNotes("This slide answers the judge's most likely question: what would be different for a real client? Left is what the prototype does today; right is what a client deployment would need. Defaults change by role: collectors would start in Business View. Data comes from the client's own billing, payment and CRM systems every night, limited to the voluntary book. Models are retrained on that data, and the notes model is switched on only if real notes beat history alone. Sending becomes real, after approval, through the client's mail system. A database keeps drafts, statuses and outcomes, and single sign-on replaces the shared password. The last row matters: further features are chosen per client in discovery, and the examples are only examples. The core, meaning scoring, reasons, the worklist and human approval, stays the same everywhere.");
+
   // 20 Integration
   s = content("Client data integration strategy", "D Enterprise");
   tag(s, PROP);
@@ -369,7 +393,7 @@ async function icon(Comp, color) {
   // 24 Roadmap
   s = content("Production implementation roadmap", "D Enterprise");
   tag(s, PROP);
-  const ph = [["Discovery", "Scope, owners, success measures"], ["Data assessment", "Source systems, quality, history depth"], ["Integration + validation", "Connectors, quality rules"], ["Security + architecture", "Design approved"], ["Customization", "Terms, grace period, labels"], ["Model validation", "Retrain + test on client data"], ["Integration testing", "End to end, failures"], ["User acceptance", "Collectors try it"], ["Controlled pilot", "One team, measure outcomes"], ["Production", "Go-live, support"], ["Monitor + improve", "Drift, retraining"]];
+  const ph = [["Discovery", "Scope, owners, success measures"], ["Data assessment", "Source systems, quality, history depth"], ["Integration + validation", "Connectors, quality rules"], ["Security + architecture", "Design approved"], ["Client customization", "Settings + client features, chosen in discovery"], ["Model validation", "Retrain + test on client data"], ["Integration testing", "End to end, failures"], ["User acceptance", "Collectors try it"], ["Controlled pilot", "One team, measure outcomes"], ["Production", "Go-live, support"], ["Monitor + improve", "Drift, retraining"]];
   ph.forEach(([h, b], i) => { const row = Math.floor(i / 4), col = i % 4, x = 0.5 + col * 2.3, y = 1.3 + row * 1.2; box(s, x, y, 2.05, 0.85, (i + 1) + ". " + h, b, i === 8 ? "key" : "prop"); if (col < 3 && i < 10) arr(s, x + 2.06, y + 0.425, x + 2.29, y + 0.425); });
   arr(s, 7.4, 2.17, 7.4, 2.3); arr(s, 7.4, 2.3, 1.5, 2.3); arr(s, 1.5, 2.3, 1.5, 2.48);
   arr(s, 7.4, 3.37, 7.4, 3.5); arr(s, 7.4, 3.5, 1.5, 3.5); arr(s, 1.5, 3.5, 1.5, 3.68);

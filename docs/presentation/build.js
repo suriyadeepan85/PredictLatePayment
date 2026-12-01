@@ -294,6 +294,18 @@ async function icon(Comp, color) {
   });
   s.addNotes("These are intended benefits. The prototype measures prediction quality, not business outcomes such as days sales outstanding or collector hours; those need a pilot with client data. The evidence so far: the model concentrates late invoices in the top of the worklist far better than a simple rule (1,078 versus 821 of 1,690 in the riskiest 20%).");
 
+  // What changes for a client
+  s = content("What changes for a real client", "Value");
+  s.addTable([[{ text: "Area", options: { bold: true, color: "FFFFFF", fill: { color: HEX.navy } } }, { text: "Today (prototype)", options: { bold: true, color: "FFFFFF", fill: { color: HEX.teal } } }, { text: "At a client", options: { bold: true, color: "FFFFFF", fill: { color: HEX.amber } } }],
+    ["Data", "Public invoices, replayed dates", "The client's own billing and payment data, nightly; voluntary book only"],
+    ["Models and notes", "Public data; synthetic notes", "Retrained on client data with real collector notes"],
+    ["Sending", "Simulated Outbox", "Real email after a person approves, fully logged"],
+    ["Access and storage", "One password; browser session", "Sign-in with roles; a database keeps every action"],
+    ["Client-specific features", "Not built", "Chosen per client in discovery, e.g. broker portal feed, payment plans, cancellation-notice workflow"]],
+    { x: 0.5, y: 1.25, w: 9.0, colW: [2.0, 2.6, 4.4], fontSize: 12, color: HEX.ink, border: { type: "solid", color: HEX.grid, pt: 0.5 }, rowH: 0.55, fontFace: "Calibri" });
+  T(s, "The core stays the same: risk scores, reasons, a ranked worklist and a person approving every action.", { x: 0.5, y: 4.75, w: 9, h: 0.3, fontSize: 12, italic: true, color: SLATE });
+  s.addNotes("What a client would see differently. The prototype runs on public data with synthetic notes and a simulated Outbox. At a client it runs on the client's own billing and payment data, voluntary book only, with real collector notes, real sending after approval, sign-in with roles and a database. Further features are chosen per client during discovery; the ones listed are examples, not commitments. The core stays the same.");
+
   // 13 Close
   s = pres.addSlide({ masterName: "DARK_CLOSE", sectionTitle: "Value" });
   s.addText("See the risk before the payment becomes late", { placeholder: "title" });
