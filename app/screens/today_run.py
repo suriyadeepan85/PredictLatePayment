@@ -35,17 +35,21 @@ MODEL_B_LOG = "Model B (history plus notes)"
 
 
 def run_line(when: str, model: str, scored: int, likely_late: int, due_on_receipt: int = 0,
-             scored_at: str = "", models: list | None = None) -> str:
+             scored_at: str = "") -> str:
     out = f"{when} · {model} · {scored:,} invoices scored · {likely_late:,} {C.LABELS['high']}"
     if due_on_receipt:
         out += f" (incl. {due_on_receipt:,} due on receipt, shown as monitor)"
-    if models:
-        # 12.3: the IBM-set run names both models with their own counts.
-        out += " · " + "; ".join(f"{m['name']}: {int(m['scored']):,} scored, "
-                                 f"{int(m['high']):,} {C.LABELS['high']}" for m in models)
     if scored_at:
         out += f" · scores computed at {scored_at[-5:]}"
     return out
+
+
+def models_line(line: dict) -> str:
+    """12.3: the IBM-set run names both models with their own counts. Shown inside "Technical
+    details for reviewers", where the model letters may appear (11.8 plain names)."""
+    models = line.get("models") or []
+    return f"{line['time']} · " + "; ".join(f"{m['name']}: {int(m['scored']):,} invoices scored, "
+                                            f"{int(m['high']):,} {C.LABELS['high']}" for m in models)
 
 
 def run_batch(ss, data: dict) -> None:
@@ -76,7 +80,7 @@ def run_batch(ss, data: dict) -> None:
 
 def line_text(line: dict) -> str:
     return run_line(line["time"], line["model"], line["scored"], line["likely_late"],
-                    line.get("due_on_receipt", 0), line.get("scored_at", ""), line.get("models"))
+                    line.get("due_on_receipt", 0), line.get("scored_at", ""))
 
 
 def _run(data: dict):
@@ -196,7 +200,11 @@ def render(data: dict, ds: str) -> None:
         st.subheader("Run log")
         for line in ss["run_log"]:
             st.markdown(f"- {line_text(line)}")
-        with st.expander("Model and checkpoint", expanded=False):
+        with st.expander(C.TECH_DETAILS, expanded=False):
+            if ds == "ibm_set":
+                st.markdown("**Models in the run log**")
+                st.markdown("\n".join(f"- {models_line(x)}" for x in ss["run_log"] if x.get("models")))
+            st.markdown("**Model and checkpoint**")
             st.markdown("\n".join(f"- {x}" for x in C.model_context(data, ds, ss["cutoffs"])))
             if ds == "invoice_set":
                 st.caption(C.XGBOOST_NOTE)

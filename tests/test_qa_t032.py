@@ -512,8 +512,8 @@ def test_run_log_line_and_counts_on_real_data(sess):
     l2 = sess["log"]["ibm_set"][0]
     assert l2["scored"] == 320 and l2["likely_late"] == 27               # confusion chart, saved cut-off
     for ds, n, late in (("invoice_set", 9654, 1189), ("ibm_set", 320, 27)):
-        assert f"{n:,} invoices scored · {late:,} Likely late" in sess["pages"][f"{ds}:Today's run"] or \
-            f"{n} invoices scored · {late} Likely late" in sess["pages"][f"{ds}:Today's run"] or \
+        assert f"{n:,} invoices scored · {late:,} High risk" in sess["pages"][f"{ds}:Today's run"] or \
+            f"{n} invoices scored · {late} High risk" in sess["pages"][f"{ds}:Today's run"] or \
             f"{n:,} invoices scored" in sess["pages"][f"{ds}:Today's run"], ds
 
 

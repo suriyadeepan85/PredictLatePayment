@@ -81,7 +81,8 @@ def _model_context(data: dict, ds: str) -> None:
     """IT View: model name, bundle SHA-256 prefix and cut-offs in use (12.1)."""
     if C.view_of(st.session_state) != C.IT_VIEW:
         return
-    with st.expander("Model and checkpoint", expanded=False):
+    with st.expander(C.TECH_DETAILS, expanded=False):
+        st.markdown("**Model and checkpoint**")
         st.markdown("\n".join(f"- {x}" for x in C.model_context(data, ds, st.session_state["cutoffs"])))
 
 

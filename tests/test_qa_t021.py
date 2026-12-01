@@ -423,14 +423,14 @@ def test_qa_real_dashboard_and_detail_agree_and_totals_equal_hand_sums(real_sess
         assert metrics[f"{lab}: invoices"] == str(int((band == b).sum()))
     assert metrics["Total outstanding invoice value (USD)"] == f"{usd.sum():,.2f}"
     assert metrics["Estimated late-payment exposure (USD)"] == f"{(usd * rows['probability']).sum():,.2f}"
-    assert metrics["Invoices needing follow-up (Likely late)"] == str(int((band == "high").sum()))
+    assert metrics["Invoices needing follow-up (High risk)"] == str(int((band == "high").sum()))
     text = "\n".join(str(m.value) for m in at.markdown)
     share = (usd * rows["probability"])[band == "high"].sum() / (usd * rows["probability"]).sum()
-    assert f"Likely late: {int((band == 'high').sum())} invoices, {share:.0%} of total exposure" in text
+    assert f"High risk: {int((band == 'high').sum())} invoices, {share:.0%} of total exposure" in text
     assert "at risk" not in real_session["pages"]["invoice_set:Today's run"][0].lower()
     assert "at risk" not in real_session["pages"]["invoice_set:Invoices"][0].lower()
     # same invoice -> same probability, label and action on dashboard and detail
-    sample = pd.concat([shown.head(3), shown[shown["Label"] == "Watch"].head(1),
+    sample = pd.concat([shown.head(3), shown[shown["Label"] == "Medium risk"].head(1),
                         shown[shown["Action"] == "chase"].head(1), shown.tail(1)])
     for _, r in sample.iterrows():
         at.radio(key="page").set_value("Invoices").run()
@@ -529,7 +529,7 @@ def test_qa_real_every_note_carries_the_synthetic_label(real_session):
 def test_qa_real_stage1_draft_nothing_is_sent_and_log_is_clean(real_session):
     at = real_session["at"]
     shown = _dashboard(at)
-    chase = shown[(shown["Label"] == "Likely late") & (shown["Action"] == "chase")]
+    chase = shown[(shown["Label"] == "High risk") & (shown["Action"] == "chase")]
     if chase.empty:
         pytest.skip("no high-band chase invoice at this demo date")
     inv = chase.iloc[0]["Invoice ID"]
