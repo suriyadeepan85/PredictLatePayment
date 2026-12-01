@@ -13,8 +13,10 @@ STEPS = [
      "the batch, in front of you, and writes one line in the run log.", "Today's run"),
     ("How to read a chance", "Each invoice gets a chance of late payment, such as \"72%, about 7 "
      "in 10\". It is an estimate, not a guarantee. Invoices are sorted riskiest first.", "Invoices"),
-    ("What the actions mean", "Open an invoice to see its label, the suggested action and why: "
-     "chase, review (check before acting) or monitor. Nothing is ever sent.", "Invoices"),
+    ("What the actions mean", "Open an invoice to see its band (High risk, Medium risk or Low "
+     "risk), the suggested action and why: chase, review (check before acting) or monitor; in the "
+     "Business View: Contact early, Check first or Keep an eye on. Nothing is ever sent.",
+     "Invoices"),
     ("Where the proof is", "Charts show how the model did on invoices it never saw while it was "
      "built, with real outcomes.", "Evidence and charts"),
     ("What to trust, and what not yet", "Tested once, fairness checked, a person approves every "
@@ -113,7 +115,9 @@ def render_unlocked(data: dict) -> None:
 
 
 def render(data: dict, ds: str) -> None:
+    view = C.view_of(st.session_state)
     st.header("Start here")
+    st.write(C.DOMAIN_LINE)
     st.write(C.MASKED_LINE)
     st.write(INTRO)
     st.subheader("What \"late\" means")
@@ -129,9 +133,14 @@ def render(data: dict, ds: str) -> None:
         c2.button("Go", key=f"go_{i}", on_click=_go, args=(page,))
 
     st.subheader("Actions")
-    st.markdown("\n".join(f"- **{a}**: {m}" for a, m in C.MEANINGS.items()))
-    st.caption("Only Likely late invoices get chase or review. Nothing is sent: a person decides "
-               "and approves every message.")
+    st.markdown("\n".join(f"- **{C.action_word(a, view)}**: {m}" for a, m in C.MEANINGS.items()))
+    st.caption(f"Only {C.LABELS['high']} invoices get "
+               f"{C.action_word(C.ACTION_CHASE, view)} or {C.action_word(C.ACTION_REVIEW, view)}. "
+               "Nothing is sent: a person decides and approves every message.")
+    st.subheader("Risk bands")
+    st.markdown("\n".join(f"- **{C.LABELS[b]}**"
+                           + (f": {C.GLOSS[b]}" if view == C.BUSINESS_VIEW else "")
+                           for b in ("high", "medium", "low")))
 
     st.subheader(f"About {C.SET_NAMES[ds]}")
     with st.container(border=True):
@@ -146,4 +155,4 @@ def render(data: dict, ds: str) -> None:
             st.markdown(f"**{title}**" + (" (this dataset)" if key == ds else ""))
             st.write(text)
     if ds == "invoice_set":
-        C.na_box(C.NA_REASONS["no_notes"])
+        C.na_box(C.NA_REASONS["no_notes"], "10-day check")

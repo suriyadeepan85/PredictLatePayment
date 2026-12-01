@@ -58,14 +58,14 @@ PLAIN = {
            "1.0 is perfect.",
     "pr_auc": "How well the model finds late invoices without raising false alarms, over all "
               "cut-offs; a model with no skill scores about the actual late rate.",
-    "precision_high": "Of the invoices labelled Likely late, the share actually late.",
-    "recall_high": "Of all late invoices, the share labelled Likely late.",
+    "precision_high": "Of the invoices labelled High risk, the share actually late.",
+    "recall_high": "Of all late invoices, the share labelled High risk.",
     "top20_capture": "Share of all late invoices found by checking the riskiest 20%.",
     "predicted_vs_actual": "Average estimate against the real late rate; an average estimate "
                            "below the real rate means the probabilities run low.",
     "invoices": "Invoices with a known outcome in this fold; open (replay) invoices are never "
                 "in any metric.",
-    "high_cutoff": "Probability at or above which an invoice is labelled Likely late.",
+    "high_cutoff": "Probability at or above which an invoice is labelled High risk.",
 }
 
 STAGES = {
@@ -126,7 +126,7 @@ D146_LINE = ("Accepted with a condition: {n} invoice-day check groups fail our f
              "the app always routes them to review, never chase.")
 # D-145 (owner, Nov 29). {val_late}: Model B's validation late rate; {test_flag}: Model B's test
 # flag rate at that cut-off (fairness file, ALL row). Both read from the files.
-D145_NOTE = ("The 'Likely late' line for history plus notes (today's score) was set on validation "
+D145_NOTE = ("The 'High risk' line for history plus notes (today's score) was set on validation "
              "data where {val_late} of "
              "invoices were late, so on the test set it flags only {test_flag}. It was not moved "
              "after seeing test results.")
@@ -244,7 +244,7 @@ def worked_capture(m: dict) -> str:
             "number of invoices, so the worked counts use the high cut-off instead")
     if whole(h.get("flagged"), h.get("late_flagged"), m.get("late")):
         return (f"{head}: of the {count(m['late'])} invoices that turned out late on the last "
-                f"fold, {count(h['late_flagged'])} were labelled Likely late "
+                f"fold, {count(h['late_flagged'])} were labelled High risk "
                 f"({count(h['flagged'])} invoices at or above the high cut-off): "
                 f"{count(h['late_flagged'])} ÷ {count(m['late'])} = {pct(m['recall_high'])}.")
     return head + "."
@@ -254,7 +254,7 @@ def precision_worked(m: dict) -> str:
     h = m.get("high_counts") or {}
     if whole(h.get("flagged"), h.get("late_flagged")):
         return (f"{count(h['late_flagged'])} of the {count(h['flagged'])} invoices labelled "
-                f"Likely late were late: {pct(m['precision_high'])}.")
+                f"High risk were late: {pct(m['precision_high'])}.")
     return ""
 
 
@@ -394,7 +394,7 @@ def fairness_rule_line(fair: dict, label: str = VALIDATION_LABEL) -> str:
     return (f"{label}. A group is REVIEW when both hold: its false-alarm rate is "
             f"above {f2(lim.get('false_alarm_ratio'))} times the overall (ALL) rate, and it is "
             f"flagged at more than {f2(lim.get('flag_vs_own_late'))} times its own late rate. "
-            "Likely late invoices in a REVIEW group show the action \"review\". "
+            "High risk invoices in a REVIEW group show the action \"review\". "
             f"\"{SMALL_SAMPLE}\": under {SMALL_SAMPLE_UNDER} invoices.")
 
 
@@ -561,9 +561,9 @@ def test_cutoff_worked(m: dict) -> list[str]:
     fl, lf, late = count(h["flagged"]), count(h["late_flagged"]), count(m["late"])
     return [
         (f"Test set, precision at the saved high cut-off ({f3(m['high_cutoff'])}): {lf} of the "
-         f"{fl} invoices labelled Likely late were late: {lf} ÷ {fl} = {pct(m['precision_high'])}."),
+         f"{fl} invoices labelled High risk were late: {lf} ÷ {fl} = {pct(m['precision_high'])}."),
         (f"Test set, recall at the same cut-off: {lf} of the {late} late invoices were labelled "
-         f"Likely late: {lf} ÷ {late} = {pct(m['recall_high'])}."),
+         f"High risk: {lf} ÷ {late} = {pct(m['recall_high'])}."),
     ]
 
 

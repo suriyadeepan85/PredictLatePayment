@@ -5,7 +5,7 @@ Run: ``streamlit run app/streamlit_app.py``. Settings: ``APP_PASSWORD``
 
 One dataset at a time (11.1): the reviewer locks "the invoice set" or "the IBM set" in the
 sidebar; every page then shows only that dataset. Pages: Start here, Today's run, Invoices,
-Evidence and charts, Trust and limits.
+Actions, Evidence and charts, Trust and limits.
 """
 from __future__ import annotations
 
@@ -22,7 +22,8 @@ import streamlit as st  # noqa: E402
 
 from app import state as S  # noqa: E402
 from app.screens import common as C  # noqa: E402
-from app.screens import evidence_charts, invoices, start_here, today_run, trust_limits  # noqa: E402
+from app.screens import actions, evidence_charts, invoices, start_here, today_run, trust_limits  # noqa: E402
+from app.screens import invoice_detail as D  # noqa: E402
 
 st.set_page_config(page_title=C.APP_NAME, layout="wide")
 ss = st.session_state
@@ -134,6 +135,11 @@ def _switch():
     S.switch_dataset(ss)
 
 
+def _on_view():
+    """12.1: change only the wording lens; scores, run, lock, date, cut-offs and drafts stay."""
+    S.set_view_mode(ss, ss["view_choice"])
+
+
 def sidebar(data: dict) -> str | None:
     sb = st.sidebar
     sb.title(C.APP_NAME)
@@ -149,6 +155,12 @@ def sidebar(data: dict) -> str | None:
         sb.button("Switch dataset", key="ds_switch", on_click=_switch,
                   help="Unlocks, resets this session's run and shows the other dataset.")
     sb.caption(f"Today: {ss['today']:%b %d, %Y}")
+    sb.subheader("View")
+    sb.radio("View", list(S.VIEW_MODES), key="view_choice", horizontal=True,
+             index=list(S.VIEW_MODES).index(C.view_of(ss)), on_change=_on_view,
+             label_visibility="collapsed",
+             help="IT View: run log, model and cut-off details. Business View: billing words. "
+                  "Switching never re-scores or changes a number.")
     sb.divider()
     sb.caption(C.STATUS_SCORING)
     sb.caption(C.STATUS_DRAFTS)
@@ -165,12 +177,14 @@ SCREENS = {
     "Start here": start_here.render,
     "Today's run": today_run.render,
     "Invoices": invoices.render,
+    "Actions": actions.render,
     "Evidence and charts": evidence_charts.render,
     "Trust and limits": trust_limits.render,
 }
 
 
 def main() -> None:
+    ss.pop(C.NOTICES_KEY, None)       # a notice block belongs to one run of one page
     if not password_gate():
         return
     try:
@@ -181,6 +195,8 @@ def main() -> None:
     notes = check_notes_at_startup(data)
     data = {**data, "load_notes": notes_loader(notes), "stage1_scorer": stage1_scorer(data),
             "ibm_scorer": ibm_scorer(data)}
+    if D.NAMES_KEY not in ss:
+        ss[D.NAMES_KEY] = C.name_terms(data)    # 13: refuse names in notes and drafts
     page = sidebar(data)
     if notes is not None and notes["error"] is not None:
         st.sidebar.warning(f"Notes file refused at start-up ({type(notes['error']).__name__}): "
@@ -195,8 +211,14 @@ def main() -> None:
         st.warning("The IBM set is not loaded. Switch dataset to continue.")
         return
     S.init_cutoffs(ss, *C.dataset_defaults(data["thresholds"], ds))
-    C.dataset_banner(ds)
+    # 12.6 goal line under the title, 12.4 status strip and the page's one notice block.
+    st.title(C.APP_NAME)
+    st.caption(C.goal_line(ss, ds))
+    C.status_strip(ss, ds, data["cad_to_usd"])
+    notice_box = st.container()
+    C.notices_begin(ss)
     SCREENS[page](data, ds)
+    C.notices_render(notice_box, ss)
 
 
 main()

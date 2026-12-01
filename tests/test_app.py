@@ -25,6 +25,7 @@ import fake_predict  # noqa: E402  (TEST DOUBLE)
 from app import state as S  # noqa: E402
 from app.screens import common as C  # noqa: E402
 from app.screens import invoices as INV  # noqa: E402
+from app.screens import invoice_detail as D  # noqa: E402
 from app.screens import stage2_recheck as R  # noqa: E402
 from app.screens import today_run  # noqa: E402
 from app.screens import model_evidence as ME  # noqa: E402
@@ -106,6 +107,11 @@ def pick(at: AppTest, invoice_id: str) -> AppTest:
 
 def detail(ds: str, invoice_id: str) -> AppTest:
     return pick(app_for(ds, run=True, page="Invoices"), invoice_id)
+
+
+def strip_text(at: AppTest) -> str:
+    """The status strip (12.4) markdown, or "" when absent."""
+    return "\n".join(str(m.value) for m in at.markdown if C.STRIP_MARK in str(m.value))
 
 
 def texts(at: AppTest) -> str:
@@ -196,11 +202,11 @@ def test_a1_cad_amount_and_exposure():
     assert s["Amount (USD)"] == "750.00 (CAD converted)"
     assert s[C.EXPOSURE_COL] == pytest.approx(150.00)
     assert s["Chance of late payment"] == "20%, about 2 in 10"
-    assert list(shown.columns) == ["Customer", "Invoice ID", "Posting date", "Due date",
-                                   "Days until due / overdue", "Amount (USD)",
-                                   "Chance of late payment", "Exposure (amount × probability)",
-                                   "Label", "Action", "Dispute status"]
-    assert set(shown["Dispute status"]) == {"not available"}
+    # 12.4 (T-039): core columns only; dates, days until due and dispute status in the detail
+    assert list(shown.columns) == ["Invoice ID", "Customer", "Label", "Action",
+                                   "Chance of late payment", "Amount (USD)", "Due date",
+                                   "Exposure (amount × probability)"]
+    assert set(df["dispute"]) == {"not available"}
 
 
 def test_a1_totals_labels_sort_and_line():
@@ -219,10 +225,10 @@ def test_a1_totals_labels_sort_and_line():
     assert s["total_exposure"] == pytest.approx(total_exp)
     assert s["follow_up"] == 5
     high_exp = sum(a * p for a, p in high.values())
-    assert C.high_band_line(s) == f"Likely late: 5 invoices, {high_exp / total_exp:.0%} of total exposure"
-    assert dict(zip(df["invoice_id"], df["label"]))["1001"] == "Likely late"
-    assert dict(zip(df["invoice_id"], df["label"]))["1005"] == "Watch"
-    assert dict(zip(df["invoice_id"], df["label"]))["1007"] == "Likely on time"
+    assert C.high_band_line(s) == f"High risk: 5 invoices, {high_exp / total_exp:.0%} of total exposure"
+    assert dict(zip(df["invoice_id"], df["label"]))["1001"] == "High risk"
+    assert dict(zip(df["invoice_id"], df["label"]))["1005"] == "Medium risk"
+    assert dict(zip(df["invoice_id"], df["label"]))["1007"] == "Low risk"
     # sort: band, then exposure within band
     assert df["invoice_id"].tolist() == ["1002", "1003", "1009", "1001", "1004", "1005", "1006",
                                          "1007", "1008"]
@@ -250,7 +256,7 @@ def test_a1_defaults_crossing_and_caption_on_screen():
     assert at.slider(key="sl_medium").value == pytest.approx(0.059)
     assert at.slider(key="sl_high").value == pytest.approx(0.141)
     assert C.FAIRNESS_CAPTION not in texts(at)
-    assert "Likely late: 5 invoices" in texts(at)
+    assert "High risk: 5 invoices" in texts(at)
     assert C.EXPOSURE_LINE in texts(at)
     assert "0.75 USD per CAD" in texts(at)
     calls = len(fake_predict.CALLS)
@@ -260,7 +266,7 @@ def test_a1_defaults_crossing_and_caption_on_screen():
     at.slider(key="sl_high").set_value(0.3).run()           # bands change, never rescored
     assert at.session_state["cutoffs"]["high"] == pytest.approx(0.3)
     assert C.FAIRNESS_CAPTION in texts(at)
-    assert "Likely late: 3 invoices" in texts(at)
+    assert "High risk: 3 invoices" in texts(at)
     assert len(fake_predict.CALLS) == calls
     at.button(key="cut_reset").click().run()
     assert at.session_state["cutoffs"]["high"] == pytest.approx(0.141)
@@ -323,19 +329,21 @@ def test_a11_smoke_every_page_both_datasets_and_go_buttons():
     at = login(new_app())
     assert "Scoring: live, in-app model" in [c.value for c in at.sidebar.caption]
     assert "Drafts: template" in [c.value for c in at.sidebar.caption]
-    assert len(at.radio) == 1 and at.radio[0].key == "ds_choice"     # no pages before the lock
+    # no pages before the lock; the view toggle (12.1) is the only other radio
+    assert [r.key for r in at.radio] == ["ds_choice", "view_choice"]
     assert at.radio(key="ds_choice").options == [C.DATASET_NAMES[k] for k in S.DATASET_KEYS]
     assert "press Lock" in texts(at)
     at = lock(at, "invoice_set")
     assert at.radio(key="page").options == S.PAGES == [
-        "Start here", "Today's run", "Invoices", "Evidence and charts", "Trust and limits"]
+        "Start here", "Today's run", "Invoices", "Actions", "Evidence and charts",
+        "Trust and limits"]
     for ds in S.DATASET_KEYS:
         if ds == "ibm_set":
             at.button(key="ds_switch").click().run()
             assert at.session_state["dataset"] == "ibm_set"
         for page in S.PAGES:
             at = go(at, page)
-            assert C.SHOWING[ds] in [str(i.value) for i in at.info]
+            assert C.SHOWING[ds] in strip_text(at)          # 12.4: in the status strip
         at = run_batch(at)
         for page in S.PAGES:
             at = go(at, page)
@@ -533,7 +541,7 @@ def test_11_not_scored_before_the_run_and_run_log_after():
         at.button(key="run_btn").click().run()
         log = at.session_state["run_log"]
         assert len(log) == 1 and log[0]["scored"] == n and log[0]["likely_late"] == late
-        line = f"{n} invoices scored · {late} Likely late"
+        line = f"{n} invoices scored · {late} High risk"
         assert any(line in str(m.value) for m in at.markdown), line
         assert at.button(key="run_btn").disabled
         assert C.NOT_SCORED not in page_text(go(at, "Invoices"))
@@ -671,7 +679,7 @@ def test_a16_side_by_side_equals_file():
     assert s1["What it means"].str.len().gt(0).all()
     assert cells(s1, "Top-20% capture", "What it means") == "Share of all late invoices found by checking the riskiest 20%."
     assert cells(s1, "Precision at the high cut-off", "What it means") == \
-        "Of the invoices labelled Likely late, the share actually late."
+        "Of the invoices labelled High risk, the share actually late."
 
 
 def test_a16_worked_capture_uses_file_counts():
@@ -680,9 +688,9 @@ def test_a16_worked_capture_uses_file_counts():
         "(100 invoices): 52 ÷ 80 = 65.0%.")
     # Stage 2: fractional 20% counts are never shown; the whole high-cut-off counts are
     wb = ME.worked_capture(M["model_b"])
-    assert "20 were labelled Likely late (25 invoices at or above the high cut-off): 20 ÷ 50 = 40.0%" in wb
+    assert "20 were labelled High risk (25 invoices at or above the high cut-off): 20 ÷ 50 = 40.0%" in wb
     assert "17.2" not in wb and "24.2" not in wb
-    assert ME.precision_worked(M["model_a"]) == "18 of the 25 invoices labelled Likely late were late: 72.0%."
+    assert ME.precision_worked(M["model_a"]) == "18 of the 25 invoices labelled High risk were late: 72.0%."
 
 
 def test_a16_not_reliable_exactly_when_interval_includes_zero():
@@ -852,16 +860,18 @@ def test_a15_table_test_period_only_with_both_scores():
     q = frames(at)[0]
     # only test-period invoices (D-137): the training-period invoice 2000 is never shown
     assert q["Invoice ID"].tolist() == ["2001", "2003", "2002"]
-    assert list(q.columns) == ["Customer", "Invoice ID", "Invoice date", "10-day check", "Due date",
-                               "Days until due", "Amount (currency not stated)",
-                               "Invoice-day chance", "Today's chance", "Change",
-                               "Exposure (amount × probability)", "Label", "Action"]
+    # 12.3 / 12.4 (T-039): default "10-day check" view, core columns; the invoice-day chance
+    # stays as the earlier result; dates and the band move are in the detail / side by side
+    assert list(q.columns) == ["Invoice ID", "Customer", "Label", "Action", "Today's chance",
+                               "Invoice-day chance", "Amount (currency not stated)", "Due date",
+                               "Exposure (amount × probability)"]
     assert q["Invoice-day chance"].tolist() == ["45%, about 5 in 10", "35%, about 4 in 10",
                                                 "55%, about 6 in 10"]
     assert q["Today's chance"].tolist() == ["62%, about 6 in 10", "80%, about 8 in 10",
                                             "40%, about 4 in 10"]
-    assert set(q["10-day check"]) == {at.session_state["today"]}
-    assert set(q["Days until due"]) == {"10 days until due"}
+    df = C.current_table(at.session_state, C.load_app_data(str(S.app_data_dir())))
+    assert set(df["shown_check"]) == {at.session_state["today"]}
+    assert set(df["due_text"]) == {"10 days until due"}
     assert all(str(c).startswith("Customer ") for c in q["Customer"])
     assert "USD" not in q.to_csv()
 
@@ -872,7 +882,7 @@ def test_a15_today_run_moves_and_before_after_counts():
     assert metrics["Moved up a band"] == "2" and metrics["Moved down a band"] == "1"
     assert metrics["Same band"] == "0"
     ba = next(f for f in frames(at) if "Label" in f.columns).set_index("Label")
-    assert ba.loc["Likely late"].tolist() == [1, 2] and ba.loc["Watch"].tolist() == [2, 1]
+    assert ba.loc["High risk"].tolist() == [1, 2] and ba.loc["Medium risk"].tolist() == [2, 1]
     assert "Estimated late-payment exposure (currency not stated)" in metrics
     assert C.STAGE2_SYNTHETIC in texts(at)
 
@@ -882,7 +892,7 @@ def test_a15_detail_same_invoice_lines_and_labels():
     sbs = next(f for f in frames(at) if INV.COL_A in f.columns).set_index("")
     assert list(sbs.columns) == [INV.COL_A, INV.COL_B]
     assert sbs.loc["Chance of late payment"].tolist() == ["45%, about 5 in 10", "62%, about 6 in 10"]
-    assert sbs.loc["Label"].tolist() == ["Watch", "Likely late"]
+    assert sbs.loc["Label"].tolist() == ["Medium risk", "High risk"]
     # D-102 with each model's own table: country 406 is OK for Model B -> chase
     assert sbs.loc["Action"].tolist() == ["monitor", "chase"]
     assert sbs.loc["Exposure (amount × probability)"].tolist() == [
@@ -1235,9 +1245,9 @@ def test_t028_stage_blocks_lead_with_test_figures():
         "1,002 invoices: 96 ÷ 150 = 64.0%.")
     assert ME.test_cutoff_worked(E["stage1"]) == [
         "Test set, precision at the saved high cut-off (0.203): 90 of the 225 invoices labelled "
-        "Likely late were late: 90 ÷ 225 = 40.0%.",
-        "Test set, recall at the same cut-off: 90 of the 150 late invoices were labelled Likely "
-        "late: 90 ÷ 150 = 60.0%."]
+        "High risk were late: 90 ÷ 225 = 40.0%.",
+        "Test set, recall at the same cut-off: 90 of the 150 late invoices were labelled High "
+        "risk: 90 ÷ 150 = 60.0%."]
     assert ME.test_cutoff_worked(E["stage1_baseline"]) == []
     # no validation file: test figures still show
     assert cells(ME.test_side_by_side(E, None, "stage1"), "AUC", val) == ME.NOT_LOADED
@@ -1259,7 +1269,7 @@ def test_t028_b_vs_a_reliability_ceiling_and_notes():
         "never sees and is for evaluation only (test AUC "
         "0.812): AUC 48.2%, PR-AUC 22.6%, top-20% capture 42.9%.")
     assert ME.d145_note(E, M) == (
-        "The 'Likely late' line for history plus notes (today's score) was set on validation data "
+        "The 'High risk' line for history plus notes (today's score) was set on validation data "
         "where 41% of invoices were late, so on the test set it flags only 8.0%. It was not moved after seeing test results.")
     assert ME.d146_line(E) == (
         "Accepted with a condition: two invoice-day check groups fail our fairness rule; the app "
@@ -1290,7 +1300,7 @@ def test_t028_real_file_wording_from_its_values():
         "the 12,526 invoices: 1,078 ÷ 1,690 = 63.8%.")
     assert ME.d145_note({"fairness": {"model_b": {"groups": {"c": {"ALL": {"flag_rate": 0.0844}}}}}},
                         {"model_b": {"actual_late_rate": 0.4498}}) == (
-        "The 'Likely late' line for history plus notes (today's score) was set on validation data "
+        "The 'High risk' line for history plus notes (today's score) was set on validation data "
         "where 45% of invoices were late, so on the test set it flags only 8.4%. It was not moved after seeing test results.")
     assert ME.d146_line({"fairness": {"stage1": {"review": ["a", "b", "c", "d", "e"]}}}) == (
         "Accepted with a condition: five invoice-day check groups fail our fairness rule; the "
@@ -1420,9 +1430,9 @@ def test_t036_m1_detail_with_test_file_shows_first_clause_only(monkeypatch, tmp_
 
 def test_t036_m5_run_line_shows_score_time_and_due_on_receipt():
     line = today_run.run_line("2026-11-29 15:01:02", "Model", 9654, 1189, 70, "2026-11-29 14:05")
-    assert line.endswith("1,189 Likely late (incl. 70 due on receipt, shown as monitor) "
+    assert line.endswith("1,189 High risk (incl. 70 due on receipt, shown as monitor) "
                          "· scores computed at 14:05")
-    assert today_run.run_line("t", "m", 320, 27) == "t · m · 320 invoices scored · 27 Likely late"
+    assert today_run.run_line("t", "m", 320, 27) == "t · m · 320 invoices scored · 27 High risk"
 
 
 def test_t036_m2_synthetic_caption_above_test_figures_on_trust_page(test_file):
@@ -1433,3 +1443,658 @@ def test_t036_m2_synthetic_caption_above_test_figures_on_trust_page(test_file):
     assert cap < fig
     assert not [v for v in page_text(app_for("invoice_set", page="Trust and limits")).split("\n")
                 if C.STAGE2_SYNTHETIC in v]
+
+
+# ================================================================ T-039 dual-lens polish (spec 12)
+
+def _set_view(at: AppTest, view: str) -> AppTest:
+    at.radio(key="view_choice").set_value(view).run()
+    assert not at.exception, at.exception
+    assert at.session_state["view_mode"] == view
+    return at
+
+
+def _metrics(at: AppTest) -> dict:
+    return {m.label: str(m.value) for m in at.metric}
+
+
+def _notice_blocks(at: AppTest) -> list[str]:
+    return [str(m.value) for m in at.markdown if str(m.value).startswith(C.NOTICE_HEADING)]
+
+
+def _snapshot(at: AppTest) -> dict:
+    """Everything a view switch must leave alone (12.1)."""
+    ss = at.session_state
+    keep = {}
+    for k in ("dataset", "today", "cutoffs", "cutoff_defaults", "drafts_used", "current_draft",
+              "run_log", "selected_invoice", "page", "score_view", "authenticated"):
+        keep[k] = ss[k] if k in ss else None
+    keep["stage1_scores"] = id(ss["stage1_scores"]) if "stage1_scores" in ss else None
+    keep["ibm_scores"] = id(ss["ibm_scores"]) if "ibm_scores" in ss else None
+    if S.has_run(ss):
+        df = C.current_table(ss, C.load_app_data(str(S.app_data_dir())))
+        keep["frame"] = df[["invoice_id", "probability", "band", "label", "action", "exposure"]
+                           ].to_dict("list")
+    return keep
+
+
+def test_t039_default_view_is_it_and_state_helpers():
+    st_ = {}
+    S.init(st_)
+    assert st_["view_mode"] == "IT View" and st_["score_view"] == S.SCORE_VIEWS[0]
+    assert S.VIEW_MODES == ("IT View", "Business View")
+    before = dict(st_)
+    S.set_view_mode(st_, "Business View")
+    assert {k: v for k, v in st_.items() if k != "view_mode"} == \
+        {k: v for k, v in before.items() if k != "view_mode"}
+    with pytest.raises(ValueError):
+        S.set_view_mode(st_, "Other")
+    assert "view_mode" not in S.RUN_KEYS and "score_view" not in S.RUN_KEYS
+    st_["dataset"] = "invoice_set"
+    S.switch_dataset(st_)
+    assert st_["view_mode"] == "Business View"           # switching dataset keeps the lens
+
+
+def test_t039_12_1_toggle_on_every_page_never_rescores_or_changes_state():
+    for ds in S.DATASET_KEYS:
+        at = app_for(ds, run=True)
+        at.session_state["drafts_used"] = 2
+        at.session_state["cutoffs"] = dict(at.session_state["cutoffs"])
+        at.run()
+        for page in S.PAGES:
+            at = go(at, page)
+            if page == "Invoices":
+                ids = frames(at)[0]["Invoice ID"].tolist()
+                at = pick(at, ids[-1])
+            before, m_before, calls = _snapshot(at), _metrics(at), list(fake_predict.CALLS)
+            at = _set_view(at, "Business View")
+            assert _snapshot(at) == before, (ds, page)
+            assert fake_predict.CALLS == calls, (ds, page)
+            at = _set_view(at, "IT View")
+            assert _snapshot(at) == before, (ds, page)
+            assert _metrics(at) == m_before, (ds, page)
+            assert fake_predict.CALLS == calls, (ds, page)
+
+
+def test_t039_12_1_kpi_values_identical_in_both_views():
+    for ds in S.DATASET_KEYS:
+        at = app_for(ds, run=True)
+        it = _metrics(at)
+        at = _set_view(at, "Business View")
+        bv = _metrics(at)
+        assert bv == it, ds                         # same labels, same values
+        # Business View hides the sliders but keeps the cut-offs; back in IT they are unchanged
+        assert not [s for s in at.slider if s.key == "sl_high"]
+        cut = dict(at.session_state["cutoffs"])
+        at = _set_view(at, "IT View")
+        assert at.session_state["cutoffs"] == cut
+        assert at.slider(key="sl_high").value == pytest.approx(cut["high"])
+
+
+def test_t039_12_1_view_lock_before_dataset_and_toggle_before_run():
+    at = login(new_app())
+    at = _set_view(at, "Business View")
+    at = lock(at, "invoice_set")
+    assert at.session_state["view_mode"] == "Business View"
+    at = go(at, "Today's run")
+    assert not S.has_run(at.session_state)
+    at = _set_view(at, "IT View")
+    assert not S.has_run(at.session_state) and "stage1_scores" not in at.session_state
+
+
+def test_t039_12_6_goal_line_changes_with_the_view_numbers_do_not():
+    # T-040: the IT View line is worded per dataset (12.6 v0.6.1, D-161)
+    all_lines = [C.GOAL_LINE["Business View"], *C.GOAL_LINE_IT.values()]
+    for ds in S.DATASET_KEYS:
+        at = app_for(ds, run=True)
+        it_line = C.GOAL_LINE_IT[ds]
+        for page in S.PAGES:
+            at = go(at, page)
+            caps = [str(c.value) for c in at.caption]
+            assert [x for x in all_lines if x in caps] == [it_line], (ds, page)
+            m = _metrics(at)
+            at = _set_view(at, "Business View")
+            caps = [str(c.value) for c in at.caption]
+            assert [x for x in all_lines if x in caps] == [C.GOAL_LINE["Business View"]], (ds, page)
+            assert _metrics(at) == m, page
+            at = _set_view(at, "IT View")
+        at = go(at, "Start here")
+        assert C.DOMAIN_LINE in texts(at)
+    assert C.GOAL_LINE["Business View"] == (
+        "Spot invoices likely to be paid late, early enough to act, see why, and decide what to do. "
+        "A person approves every action.")
+    assert C.GOAL_LINE_IT["invoice_set"] == (
+        "A logistic regression model scores every open invoice on its invoice day, with per-invoice "
+        "reasons, cut-offs set on validation data, results from a single test, and a person "
+        "approving every action.")
+    assert C.GOAL_LINE_IT["ibm_set"] == C.GOAL_LINE["IT View"] == (
+        "Two logistic regression models (history only, and history plus notes) score every open "
+        "invoice, on invoice day and 10 days before the due date, with per-invoice reasons, cut-offs "
+        "set on validation data, results from a single test, and a person approving every action.")
+    assert C.DOMAIN_LINE == (
+        "Built for commercial insurance billing; this demo uses public business-to-business invoice "
+        "data and synthetic collector notes. The approach carries over, and the models are "
+        "retrained on client data.")
+    # no goal line before the lock
+    at = login(new_app())
+    caps = [str(c.value) for c in at.caption]
+    assert not [x for x in all_lines if x in caps]
+
+
+def test_t040_fix1_table_headers_short_widths_fixed_full_names_kept():
+    """Fix 1: shown headers are short with fixed pixel widths; the frame keeps the full column
+    names and the full name is in the hover help, so nothing is lost."""
+    import streamlit as st
+    for ds, sv in (("invoice_set", S.SCORE_VIEWS[0]), ("ibm_set", S.SCORE_VIEWS[0]),
+                   ("ibm_set", S.SCORE_VIEWS[1]), ("ibm_set", S.SCORE_VIEWS[2])):
+        df = (table() if ds == "invoice_set" else
+              C.current_table(app_for("ibm_set", run=True).session_state, data()))
+        if ds == "invoice_set":
+            shown = C.display_table(df.assign(shown_due=df["due_date"]))
+        else:
+            shown = C.ibm_display_table(df, "IT View", sv)
+        cfg = INV.column_config(shown)
+        assert set(cfg) == set(shown.columns), (ds, sv)          # every column has a layout
+        for col, c in cfg.items():
+            label, width, help_ = INV.COLUMN_LAYOUT[col]
+            assert c["label"] == label and c["width"] == width and isinstance(width, int)
+            assert len(label) <= 18, col
+        widths = [INV.COLUMN_LAYOUT[c][1] for c in shown.columns]
+        core = [INV.COLUMN_LAYOUT[c][1] for c in shown.columns if c != C.EXPOSURE_COL]
+        if sv != S.SCORE_VIEWS[2]:
+            assert sum(core) <= 810, (ds, sv, sum(core))          # core fits at 1280 px
+            assert sum(widths) <= 920, (ds, sv, sum(widths))      # all fit at 1440 px
+            assert list(shown.columns)[-1] == C.EXPOSURE_COL
+    assert INV.COLUMN_LAYOUT[C.EXPOSURE_COL][0] == "Exposure"
+    assert C.EXPOSURE_COL in INV.COLUMN_LAYOUT[C.EXPOSURE_COL][2]
+    assert C.CURRENCY_NOT_STATED in INV.COLUMN_LAYOUT[C.AMOUNT_NS_COL][2]
+    # on screen the frame still carries the full names
+    at = app_for("invoice_set", run=True, page="Invoices")
+    assert C.EXPOSURE_COL in frames(at)[0].columns and C.CHANCE_COL in frames(at)[0].columns
+
+
+def test_t039_12_2_labels_single_source_and_action_separate():
+    assert C.LABELS == {"high": "High risk", "medium": "Medium risk", "low": "Low risk"}
+    assert C.GLOSS == {"high": "High risk (likely late)", "medium": "Medium risk (watch)",
+                       "low": "Low risk (likely on time)"}
+    assert [C.action_word(a, "IT View") for a in (C.ACTION_CHASE, C.ACTION_REVIEW, C.ACTION_MONITOR)] \
+        == ["chase", "review", "monitor"]
+    assert [C.action_word(a, "Business View") for a in (C.ACTION_CHASE, C.ACTION_REVIEW,
+                                                         C.ACTION_MONITOR)] \
+        == ["Contact early", "Check first", "Keep an eye on"]
+    assert C.chip_text("High risk", C.ACTION_REVIEW, "IT View") == "High risk · review"
+    assert C.chip_text("High risk", C.ACTION_REVIEW, "Business View") == "High risk · Check first"
+    # the stored action never changes with the view
+    assert C.ACTION_REVIEW == "review: check before acting"
+    # colour per band kept, for the label and its gloss
+    for b, colour in C.BAND_COLOURS.items():
+        assert C.COLOURS[C.LABELS[b]] == colour and C.COLOURS[C.GLOSS[b]] == colour
+    from app import outreach
+    assert outreach.REASON_NOT_HIGH == "Reminders are offered only for high-band (High risk) invoices"
+
+
+def test_t039_12_2_table_filters_cards_and_detail_by_view():
+    at = app_for("invoice_set", run=True, page="Invoices")
+    df = C.current_table(at.session_state, C.load_app_data(str(S.app_data_dir())))
+    rv = df[(df["band"] == "high") & (df["action"] == C.ACTION_REVIEW)]
+    assert len(rv), "fixture needs a high-band review invoice"
+    inv = str(rv.iloc[0]["invoice_id"])
+    shown = frames(at)[0]
+    assert set(shown["Label"]) <= set(C.LABELS.values()) | {C.DUE_ON_RECEIPT}
+    assert "Label" in shown.columns and "Action" in shown.columns
+    assert set(shown["Action"]) <= {"chase", "review", "monitor"}
+    assert at.multiselect(key="flt_label").options == list(C.LABELS.values()) + (
+        [C.DUE_ON_RECEIPT] if df["due_on_receipt"].any() else [])
+    at = pick(at, inv)
+    md = "\n".join(str(m.value) for m in at.markdown)
+    assert "High risk</span> · <span" in md and ">review</span>" in md
+    assert "Label: **High risk**" in md and "Action: **review**" in md
+    at = _set_view(at, "Business View")
+    shown_b = frames(at)[0]
+    assert shown_b["Label"].tolist() == shown["Label"].tolist()          # labels same in both views
+    assert set(shown_b["Action"]) <= {"Contact early", "Check first", "Keep an eye on"}
+    assert at.multiselect(key="flt_label").options == at.multiselect(key="flt_label").options
+    md = "\n".join(str(m.value) for m in at.markdown)
+    assert ">Check first</span>" in md and "Label: **High risk (likely late)**" in md
+    assert "Action: **Check first**" in md
+    # filter by action keeps its stored value across the view switch
+    at.multiselect(key="flt_action").set_value([C.ACTION_REVIEW]).run()
+    assert set(frames(at)[0]["Action"]) == {"Check first"}
+    at = _set_view(at, "IT View")
+    assert at.session_state["flt_action"] == [C.ACTION_REVIEW]
+    assert set(frames(at)[0]["Action"]) == {"review"}
+    # KPI cards say High risk / Medium risk / Low risk
+    at = go(at, "Today's run")
+    labels = [m.label for m in at.metric]
+    for lab in C.LABELS.values():
+        assert f"{lab}: invoices" in labels
+    assert "Invoices needing follow-up (High risk)" in labels
+
+
+def test_t039_12_3_ibm_run_log_names_both_models_with_counts():
+    at = app_for("ibm_set", run=True)
+    line = at.session_state["run_log"][0]
+    assert [m["name"] for m in line["models"]] == ["Model A (history only, no notes)",
+                                                   "Model B (history plus notes)"]
+    df = C.current_table(at.session_state, C.load_app_data(str(S.app_data_dir())))
+    assert line["models"][0] == {"name": "Model A (history only, no notes)", "scored": 3,
+                                 "high": int((df["band_a"] == "high").sum())}
+    assert line["models"][1] == {"name": "Model B (history plus notes)", "scored": 3,
+                                 "high": int((df["band"] == "high").sum())}
+    tech = "\n".join(str(m.value) for m in at.markdown)
+    assert today_run.models_line(line) in tech
+    assert "Model A (history only, no notes): 3 invoices scored" in tech
+    # IT View only; Business View shows a plain batch line
+    at = _set_view(at, "Business View")
+    assert today_run.models_line(line) not in "\n".join(str(m.value) for m in at.markdown)
+    # the invoice set has no per-model line, and its IT View carries the XGBoost note
+    at = app_for("invoice_set", run=True)
+    assert "models" not in at.session_state["run_log"][0]
+    assert C.XGBOOST_NOTE in [str(c.value) for c in at.caption]
+    assert C.XGBOOST_NOTE == ("Stage 1 XGBoost figures come from the offline test evaluation "
+                              "(`reports/evaluation/metrics.json`), not live in-app scoring.")
+
+
+def test_t039_12_3_three_way_switch_shows_stored_scores_only():
+    at = app_for("ibm_set", run=True, page="Invoices")
+    sw = at.radio(key="score_choice_inv")
+    assert sw.options == list(S.SCORE_VIEWS) and sw.value == "10-day check (history plus notes)"
+    calls = list(fake_predict.CALLS)
+    df = C.current_table(at.session_state, C.load_app_data(str(S.app_data_dir()))).set_index("invoice_id")
+    ten = frames(at)[0].set_index("Invoice ID")
+    assert ten["Today's chance"].to_dict() == df["chance"].to_dict()
+    at.radio(key="score_choice_inv").set_value("Invoice-day (history only)").run()
+    assert not at.exception and at.session_state["score_view"] == "Invoice-day (history only)"
+    a = frames(at)[0].set_index("Invoice ID")
+    assert "Today's chance" not in a.columns and "Change" not in a.columns
+    assert a["Invoice-day chance"].to_dict() == df["chance_a"].to_dict()
+    assert a["Label"].to_dict() == df["label_a"].to_dict()
+    assert a["Action"].to_dict() == {k: C.action_word(v) for k, v in df["action_a"].items()}
+    at.radio(key="score_choice_inv").set_value("Side by side").run()
+    sbs = frames(at)[0].set_index("Invoice ID")
+    for col in ("Invoice-day chance", "Invoice-day label", "Invoice-day action", "Today's chance",
+                "Label", "Action", "Change"):
+        assert col in sbs.columns, col
+    assert sbs["Change"].to_dict() == df["move"].to_dict()
+    assert fake_predict.CALLS == calls                       # never re-scores
+    # the same switch on Today's run (shared state), cards follow the chosen score
+    at = go(at, "Today's run")
+    assert at.radio(key="score_choice_run").value == "Side by side"
+    at.radio(key="score_choice_run").set_value("Invoice-day (history only)").run()
+    m = _metrics(at)
+    for b in ("high", "medium", "low"):
+        assert m[f"{C.LABELS[b]}: invoices"] == str(int((df["band_a"] == b).sum()))
+    at.radio(key="score_choice_run").set_value("10-day check (history plus notes)").run()
+    m = _metrics(at)
+    for b in ("high", "medium", "low"):
+        assert m[f"{C.LABELS[b]}: invoices"] == str(int((df["band"] == b).sum()))
+    assert fake_predict.CALLS == calls
+    # a view switch keeps the score choice
+    at.radio(key="score_choice_run").set_value("Side by side").run()
+    at = _set_view(at, "Business View")
+    assert at.session_state["score_view"] == "Side by side"
+    # the invoice set has no switch
+    at = app_for("invoice_set", run=True, page="Invoices")
+    assert not [r for r in at.radio if str(r.key).startswith("score_choice")]
+
+
+def test_t039_12_4_status_strip_on_every_page_after_the_lock():
+    at = login(new_app())
+    assert strip_text(at) == ""                                # not before the lock
+    for ds in S.DATASET_KEYS:
+        at = app_for(ds)
+        cur = "USD, CAD at 0.75" if ds == "invoice_set" else "currency not stated"
+        for page in S.PAGES:
+            at = go(at, page)
+            t = strip_text(at)
+            for part in (C.SHOWING[ds], "View: IT View", "Batch: not run", f"Currency: {cur}"):
+                assert part in t, (ds, page, part)
+        at = run_batch(at)
+        for page in S.PAGES:
+            at = go(at, page)
+            t = strip_text(at)
+            n = at.session_state["run_log"][-1]["scored"]
+            assert re.search(rf"Batch: run at \d\d:\d\d, {n:,} scored", t), (ds, page, t)
+        at = _set_view(at, "Business View")
+        assert "View: Business View" in strip_text(at)
+
+
+def test_t039_12_4_one_notice_block_per_page():
+    for ds in S.DATASET_KEYS:
+        at = app_for(ds)
+        for run in (False, True):
+            if run:
+                at = run_batch(at)
+            for page in S.PAGES:
+                at = go(at, page)
+                if page == "Invoices" and run:
+                    at = pick(at, frames(at)[0]["Invoice ID"].tolist()[-1])
+                blocks = _notice_blocks(at)
+                assert len(blocks) <= 1, (ds, page, blocks)
+                others = [str(e.value) for kind in ("markdown", "caption", "info", "warning", "write")
+                          for e in getattr(at, kind, []) if not str(e.value).startswith(C.NOTICE_HEADING)]
+                for guard in (C.NOT_SCORED, C.NA_TITLE, D.CAP_MSG):
+                    assert not any(guard in o for o in others), (ds, page, guard)
+                if not run and page in ("Today's run", "Invoices"):
+                    assert blocks and C.NOT_SCORED in blocks[0], (ds, page)
+                if ds == "invoice_set" and page in ("Start here", "Trust and limits",
+                                                    "Evidence and charts"):
+                    assert blocks and C.NA_TITLE in blocks[0] and C.NA_REASONS["no_notes"] in blocks[0]
+    # a blocked draft and the drafts left go to the block, not beside the panel
+    at = app_for("invoice_set", run=True, page="Invoices")
+    df = C.current_table(at.session_state, C.load_app_data(str(S.app_data_dir())))
+    low = str(df[df["band"] == "low"].iloc[0]["invoice_id"])
+    at = pick(at, low)
+    b = _notice_blocks(at)
+    assert len(b) == 1 and D.not_high_chase_text("IT View") in b[0] and "Drafts left this session: 5" in b[0]
+    assert D.BLOCKED_POINTER in [str(c.value) for c in at.caption]
+
+
+# ---------------------------------------------------------------- T-040: section 13 Actions page
+
+from app.screens import actions as ACT  # noqa: E402
+
+
+def _draft_and_approve(at: AppTest, ds: str = "invoice_set") -> AppTest:
+    key = "draft" if ds == "invoice_set" else "s2_draft"
+    at.button(key=f"{key}_btn").click().run()
+    assert not at.exception, at.exception
+    at.button(key=f"{key}_approve").click().run()
+    assert not at.exception, at.exception
+    return at
+
+
+def _ssd(at: AppTest) -> dict:
+    """The session's actions as a plain mapping for the app.state helpers (AppTest's session
+    state has no setdefault)."""
+    return {S.ACTIONS_KEY: at.session_state[S.ACTIONS_KEY] if S.ACTIONS_KEY in at.session_state else {}}
+
+
+def _acts(at: AppTest, ds: str) -> dict:
+    return S.actions_for(_ssd(at), ds)
+
+
+def _log_codes(at: AppTest, ds: str) -> list[str]:
+    return [r["event_code"] for r in S.log_newest_first(_ssd(at), ds)]
+
+
+def test_t040_13_state_send_only_after_approval_and_never_after_rejection():
+    st_ = {}
+    d = {"invoice_id": "1002", "customer": "Customer 0002",
+         "text": "Subject: Friendly reminder: invoice 1002\n\nHello Customer 0002 team"}
+    a = S.draft_created(st_, "invoice_set", d)
+    with pytest.raises(S.ActionError):
+        S.send_simulated(st_, "invoice_set", a)                   # not approved yet
+    S.approve_draft(st_, "invoice_set", a, d["text"])
+    item = S.send_simulated(st_, "invoice_set", a)
+    assert item["subject"] == "Friendly reminder: invoice 1002" and item["customer"] == "Customer 0002"
+    with pytest.raises(S.ActionError):
+        S.send_simulated(st_, "invoice_set", a)                   # sent once only
+    b = S.draft_created(st_, "invoice_set", d)
+    S.reject_draft(st_, "invoice_set", b)
+    with pytest.raises(S.ActionError):
+        S.send_simulated(st_, "invoice_set", b)                   # rejected: never
+    with pytest.raises(S.ActionError):
+        S.approve_draft(st_, "invoice_set", b, d["text"])         # no approval after rejection
+    acts = S.actions_for(st_, "invoice_set")
+    assert len(acts["outbox"]) == 1
+    assert [r["event_code"] for r in S.log_newest_first(st_, "invoice_set")] == [
+        "draft_rejected", "draft_created", "sent_simulated", "draft_approved", "draft_created"]
+    with pytest.raises(S.ActionError):
+        S.draft_created(st_, "invoice_set", {**d, "customer": "Acme"})   # masked labels only
+
+
+def test_t040_13_send_in_the_detail_moves_the_approved_draft_to_the_outbox():
+    for ds, inv in (("invoice_set", "1002"), ("ibm_set", "2001")):
+        at = detail(ds, inv)
+        assert not [b for b in at.button if b.key == "draft_send"]      # nothing approved yet
+        key = "draft" if ds == "invoice_set" else "s2_draft"
+        at.button(key=f"{key}_btn").click().run()
+        assert not [b for b in at.button if b.key == "draft_send"]      # created, not approved
+        at.button(key=f"{key}_approve").click().run()
+        assert D.APPROVED_MSG in texts(at)
+        assert _acts(at, ds)["outbox"] == []
+        assert at.button(key="draft_send").label == "Send (simulated)"
+        at.button(key="draft_send").click().run()
+        assert not at.exception
+        box = _acts(at, ds)["outbox"]
+        assert len(box) == 1 and box[0]["invoice_id"] == inv
+        assert box[0]["subject"] == f"Friendly reminder: invoice {inv}"
+        assert re.match(r"^Customer \d{4}$", box[0]["customer"])
+        assert D.SENT_MSG in texts(at)
+        assert not [b for b in at.button if b.key == "draft_send"]      # sent once
+        assert _log_codes(at, ds) == ["sent_simulated", "draft_approved", "draft_created"]
+        at = go(at, "Actions")
+        out = [f for f in frames(at) if "Subject" in f.columns][0]
+        assert out["Invoice ID"].tolist() == [inv] and list(out.columns) == [
+            "Invoice ID", "Customer", "Time", "Subject"]
+        assert ACT.OUTBOX_BANNER in [str(w.value) for w in at.warning]
+        assert ACT.SESSION_BANNER in [str(i.value) for i in at.info]
+
+
+def test_t040_13_rejected_draft_cannot_be_sent():
+    at = detail("invoice_set", "1002")
+    at.button(key="draft_btn").click().run()
+    at.button(key="draft_discard").click().run()
+    assert not [b for b in at.button if b.key == "draft_send"]
+    rejected = [d for d in _acts(at, "invoice_set")["drafts"].values() if d["state"] == "rejected"]
+    assert len(rejected) == 1 and rejected[0]["text"] == ""
+    with pytest.raises(S.ActionError):
+        S.send_simulated(_ssd(at), "invoice_set", rejected[0]["draft_id"])
+    assert _acts(at, "invoice_set")["outbox"] == []
+    assert _log_codes(at, "invoice_set") == ["draft_rejected", "draft_created"]
+
+
+def test_t040_13_status_changes_appear_in_the_log_and_leave_the_worklist():
+    at = app_for("invoice_set", run=True, page="Actions")
+    wl = frames(at)[0]
+    assert list(wl.columns) == ["Invoice ID", "Customer", "Label", "Action", "Due date",
+                                "Amount (USD)"]
+    assert set(wl["Label"]) == {"High risk"}
+    assert wl["Due date"].tolist() == sorted(wl["Due date"].tolist())   # oldest due first
+    assert "1002" in wl["Invoice ID"].tolist()
+    # open it from the worklist, set a status in the detail
+    at.selectbox(key="act_pick").set_value("1002").run()
+    at.button(key="act_open").click().run()
+    assert at.session_state["page"] == "Invoices" and at.session_state["selected_invoice"] == "1002"
+    assert at.date_input(key="fu_date").value == at.session_state["today"]      # default today
+    assert at.selectbox(key="fu_status").options == list(S.STATUS_OPTIONS) == [
+        "Contacted", "Promised to pay", "Disputed", "Resolved"]
+    at.selectbox(key="fu_status").set_value("Promised to pay")
+    at.text_input(key="fu_note").set_value("Customer 0002 said next week")
+    at.button(key="fu_set").click().run()
+    assert not at.exception
+    rec = S.status_of(_ssd(at), "invoice_set", "1002")
+    assert rec["status"] == "Promised to pay" and rec["date"] == at.session_state["today"].isoformat()
+    assert rec["note"] == "Customer 0002 said next week"
+    assert "Current status: Promised to pay" in texts(at)
+    at.selectbox(key="fu_status").set_value("Disputed")
+    at.button(key="fu_set").click().run()
+    assert _log_codes(at, "invoice_set") == ["status_set", "status_set"]
+    log = S.log_newest_first(_ssd(at), "invoice_set")
+    assert log[0]["detail"].startswith("Disputed on ") and log[1]["detail"].startswith("Promised to pay")
+    at = go(at, "Actions")
+    wl2 = frames(at)[0]
+    assert "1002" not in wl2["Invoice ID"].tolist() and len(wl2) == len(wl) - 1
+    shown_log = [f for f in frames(at) if "Event" in f.columns][0]
+    assert shown_log["Event"].tolist() == ["status_set", "status_set"]       # IT View: codes
+    assert shown_log["Detail"].iloc[0].startswith("Disputed")
+
+
+def test_t040_13_note_or_edited_draft_with_a_customer_name_is_refused():
+    assert S.name_in_text("Spoke to Acme Holdings Ltd") and S.name_in_text("zeta works", ["Zeta Works"])
+    assert not S.name_in_text("Customer 0002 promised to pay on Friday")
+    with pytest.raises(S.ActionError):
+        S.set_status({}, "invoice_set", "1002", "Customer 0002", "Contacted",
+                     dt.date(2026, 1, 1), "called ZETA WORKS today", names=("Zeta Works",))
+    with pytest.raises(S.ActionError):
+        S.set_status({}, "invoice_set", "1002", "Customer 0002", "Called", dt.date(2026, 1, 1))
+    with pytest.raises(S.ActionError):
+        S.set_status({}, "invoice_set", "1002", "Customer 0002", "Contacted",
+                     dt.date(2026, 1, 1), "x" * (S.NOTE_MAX + 1))
+    at = detail("invoice_set", "1002")
+    at.session_state[D.NAMES_KEY] = ("Zeta Works",)       # as if the app data held a name
+    at.text_input(key="fu_note").set_value("Left a message for Zeta Works")
+    at.button(key="fu_set").click().run()
+    assert D.NAME_IN_NOTE in [str(e.value) for e in at.error]
+    assert S.status_of(_ssd(at), "invoice_set", "1002") is None
+    assert _log_codes(at, "invoice_set") == []
+    # an edited draft that names a customer is not approved and stays open
+    at.button(key="draft_btn").click().run()
+    at.text_area(key="draft_text").set_value(at.text_area(key="draft_text").value
+                                             + "\nCc: Acme Trading Ltd")
+    at.button(key="draft_approve").click().run()
+    assert D.NAME_IN_DRAFT in texts(at)
+    assert at.session_state["current_draft"] is not None
+    assert not [b for b in at.button if b.key == "draft_send"]
+    assert _log_codes(at, "invoice_set") == ["draft_created"]
+
+
+def test_t040_13_name_terms_come_from_the_app_data_and_are_never_shown():
+    terms = C.name_terms(data())
+    rows = data()["stage2_rows"]
+    if rows is not None and "customer_key" in rows:
+        assert set(rows["customer_key"].astype(str)) <= set(terms)
+    assert not [t for t in terms if t.startswith("Customer ")]
+    frame = pd.DataFrame({"customer_label": ["Customer 0001"], "name_customer": ["Zeta Works"]})
+    assert C.name_terms({"stage1_rows": frame}) == ("Zeta Works",)
+    at = app_for("ibm_set", run=True, page="Actions")
+    t = page_text(at)
+    assert not [x for x in at.session_state[D.NAMES_KEY] if x in t]
+
+
+def test_t040_13_csv_holds_only_masked_labels():
+    import csv as _csv
+    import io as _io
+    at = detail("invoice_set", "1002")
+    at = _draft_and_approve(at)
+    at.button(key="draft_send").click().run()
+    at.text_input(key="fu_note").set_value("Customer 0002 asked for a copy")
+    at.button(key="fu_set").click().run()
+    text = S.log_csv(_ssd(at), "invoice_set")
+    rows = list(_csv.DictReader(_io.StringIO(text)))
+    assert list(rows[0].keys()) == list(S.LOG_COLUMNS)
+    assert [r["event_code"] for r in rows] == ["status_set", "sent_simulated", "draft_approved",
+                                               "draft_created"]
+    for r in rows:
+        assert re.match(r"^Customer \d{4}$", r["customer"]), r
+        assert not re.search(r"Customer(?! \d{4})", r["note"] + r["detail"]), r
+    for raw in ("name_customer", "cust_number", "customer_key", "clear_date", "days_late"):
+        assert raw not in text
+    assert "Hello" not in text                     # no draft body in the log
+    # the page offers it as a download, and the download is the same CSV
+    at = go(at, "Actions")
+    btn = [e for e in at.get("download_button")]
+    assert btn, "download button missing"
+    assert ACT.DOWNLOAD_LABEL in str(btn[0].proto)
+    # a non-masked label cannot get into the log at all
+    with pytest.raises(S.ActionError):
+        S.log_event({}, "invoice_set", "status_set", "1", "Zeta Works")
+
+
+def test_t040_13_nothing_calls_a_network_mail_or_file_function(monkeypatch, env):
+    import builtins
+    import socket
+    import smtplib
+    import urllib.request
+    src = (ROOT / "app" / "screens" / "actions.py").read_text() + (ROOT / "app" / "state.py").read_text()
+    for bad in ("smtplib", "socket", "urllib", "requests", "boto3", "httpx", "write_text",
+                "write_bytes", "to_csv(", "mkdir"):
+        assert bad not in src, bad
+    assert not re.search(r"(?<![\w.])open\(|\.open\(", src)
+    at = detail("invoice_set", "1002")
+    at = _draft_and_approve(at)                    # approve keeps the approved draft log (4.8)
+    calls = []
+
+    def refuse(*a, **k):
+        calls.append(a)
+        raise AssertionError("network or mail call")
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    monkeypatch.setattr(smtplib, "SMTP", refuse)
+    monkeypatch.setattr(smtplib, "SMTP_SSL", refuse)
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    real_open = builtins.open
+    writes = []
+
+    def watch_open(file, mode="r", *a, **k):
+        if any(m in str(mode) for m in "wax+"):
+            writes.append(str(file))
+        return real_open(file, mode, *a, **k)
+    monkeypatch.setattr(builtins, "open", watch_open)
+    log_file = env / "logs" / "outreach_drafts.jsonl"
+    before = log_file.read_text()
+    at.button(key="draft_send").click().run()
+    at.button(key="fu_set").click().run()
+    at = go(at, "Actions")
+    at = _set_view(at, "Business View")
+    assert not at.exception
+    assert calls == []
+    assert [w for w in writes if "logs" in w or w.endswith(".csv")] == []
+    assert log_file.read_text() == before          # send and status write nothing
+    assert len(_acts(at, "invoice_set")["outbox"]) == 1
+
+
+def test_t040_13_switching_view_keeps_outbox_and_log_and_never_rescores():
+    for ds, inv in (("invoice_set", "1002"), ("ibm_set", "2001")):
+        at = detail(ds, inv)
+        at = _draft_and_approve(at, ds)
+        at.button(key="draft_send").click().run()
+        at.button(key="fu_set").click().run()
+        for page in ("Invoices", "Actions", "Today's run", "Start here"):
+            at = go(at, page)
+            snap = json.dumps(at.session_state["actions"], sort_keys=True, default=str)
+            before, calls = _snapshot(at), list(fake_predict.CALLS)
+            at = _set_view(at, "Business View")
+            assert json.dumps(at.session_state["actions"], sort_keys=True, default=str) == snap
+            assert _snapshot(at) == before and fake_predict.CALLS == calls, (ds, page)
+            if page == "Actions":
+                lg = [f for f in frames(at) if "Event" in f.columns][0]
+                assert lg["Event"].tolist() == ["Status set", "Sent (simulated)", "Draft approved",
+                                                "Draft created"]
+                wl = frames(at)[0]
+                assert set(wl["Action"]) <= {"Contact early", "Check first", "Keep an eye on"}
+            at = _set_view(at, "IT View")
+            assert json.dumps(at.session_state["actions"], sort_keys=True, default=str) == snap
+            if page == "Actions":
+                lg = [f for f in frames(at) if "Event" in f.columns][0]
+                assert lg["Event"].tolist() == ["status_set", "sent_simulated", "draft_approved",
+                                                "draft_created"]
+                wl = frames(at)[0]
+                assert set(wl["Action"]) <= {"chase", "review", "monitor"}
+
+
+def test_t040_13_switch_dataset_keeps_each_log_and_shows_only_the_locked_one():
+    at = detail("invoice_set", "1002")
+    at = _draft_and_approve(at)
+    at.button(key="draft_send").click().run()
+    at.button(key="ds_switch").click().run()
+    assert at.session_state["dataset"] == "ibm_set"
+    at = go(at, "Actions")
+    t = page_text(at)
+    assert "1002" not in t and ACT.EMPTY_OUTBOX in t and ACT.EMPTY_LOG in t
+    assert len(_acts(at, "invoice_set")["outbox"]) == 1          # kept, not shown
+    assert S.log_csv(_ssd(at), "ibm_set").strip() == ",".join(S.LOG_COLUMNS)
+
+
+def test_t040_13_actions_page_before_the_run_and_one_notice_block():
+    for ds in S.DATASET_KEYS:
+        at = app_for(ds, page="Actions")
+        b = _notice_blocks(at)
+        assert len(b) == 1 and C.NOT_SCORED in b[0]
+        assert at.button(key="act_go_run")
+        assert ACT.SESSION_BANNER in [str(i.value) for i in at.info]
+        at = run_batch(at)
+        at = go(at, "Actions")
+        assert len(_notice_blocks(at)) <= 1
+        wl = frames(at)[0]
+        assert all(str(c).startswith("Customer ") for c in wl["Customer"])
+        amount = "Amount (USD)" if ds == "invoice_set" else C.AMOUNT_NS_COL
+        assert list(wl.columns)[-1] == amount
+
+
+def test_t041_m4_csv_neutralises_formulas():
+    import app.state as S
+    assert S._csv_safe("=HYPERLINK(1)") == "'=HYPERLINK(1)"
+    assert S._csv_safe("+1") == "'+1" and S._csv_safe("@x") == "'@x"
+    assert S._csv_safe("Customer 0001") == "Customer 0001"
+    assert S._csv_safe(42) == 42

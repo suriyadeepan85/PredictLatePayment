@@ -37,8 +37,18 @@ MASKED_LINE = "All data is public or synthetic; customer names are masked."
 STAGE2_SYNTHETIC = ("10-day check figures use synthetic notes anchored to real dispute events; "
                     "the gain is an upper bound.")
 
-LABELS = {"high": "Likely late", "medium": "Watch", "low": "Likely on time"}
+# Spec 12.2 (D-156): the single source of band labels, the same in both views.
+LABELS = {"high": "High risk", "medium": "Medium risk", "low": "Low risk"}
+# Business View and its detail text add the gloss (12.2).
+GLOSS = {"high": "High risk (likely late)", "medium": "Medium risk (watch)",
+         "low": "Low risk (likely on time)"}
 BAND_ORDER = {"high": 0, "medium": 1, "low": 2}
+
+# Spec 12.1 (D-155): the view toggle. Wording only; never a number, band or action.
+IT_VIEW = "IT View"
+BUSINESS_VIEW = "Business View"
+VIEWS = (IT_VIEW, BUSINESS_VIEW)
+DEFAULT_VIEW = IT_VIEW
 
 ACTION_CHASE = "chase"
 ACTION_REVIEW = "review: check before acting"
@@ -60,15 +70,55 @@ STAGE1_GROUPS = ["business_code", "hist_group"]
 # The one place that holds colours. Colour carries meaning, never the only signal: the
 # label or action text is always shown beside it.
 
-COLOURS = {
-    LABELS["high"]: "#DC2626",       # Likely late: red
-    LABELS["medium"]: "#D97706",     # Watch: amber
-    LABELS["low"]: "#16A34A",        # Likely on time: green
-    ACTION_CHASE: "#2563EB",         # blue
-    ACTION_REVIEW: "#7C3AED",        # purple
-    ACTION_MONITOR: "#6B7280",       # grey
+BAND_COLOURS = {"high": "#DC2626", "medium": "#D97706", "low": "#16A34A"}   # red, amber, green
+ACTION_COLOURS = {ACTION_CHASE: "#2563EB", ACTION_REVIEW: "#7C3AED", ACTION_MONITOR: "#6B7280"}
+
+# Spec 12.2: the action stays a separate column and chip; its word depends on the view. The
+# stored action (``ACTION_*``) never changes; only the word on screen does.
+ACTION_WORDS = {
+    IT_VIEW: {ACTION_CHASE: "chase", ACTION_REVIEW: "review", ACTION_MONITOR: "monitor"},
+    BUSINESS_VIEW: {ACTION_CHASE: "Contact early", ACTION_REVIEW: "Check first",
+                    ACTION_MONITOR: "Keep an eye on"},
 }
-BAND_COLOURS = {b: COLOURS[LABELS[b]] for b in LABELS}
+
+COLOURS = {}
+for _b, _c in BAND_COLOURS.items():
+    COLOURS[LABELS[_b]] = _c
+    COLOURS[GLOSS[_b]] = _c
+for _a, _c in ACTION_COLOURS.items():
+    COLOURS[_a] = _c
+    for _words in ACTION_WORDS.values():
+        COLOURS[_words[_a]] = _c
+
+
+def view_of(state) -> str:
+    """The session's view mode; IT View when unset (D-155)."""
+    v = (state or {}).get("view_mode") if hasattr(state, "get") else None
+    return v if v in VIEWS else DEFAULT_VIEW
+
+
+def action_word(action: str, view: str = DEFAULT_VIEW) -> str:
+    """The word shown for a stored action in this view; unknown values are shown unchanged."""
+    return ACTION_WORDS.get(view, ACTION_WORDS[DEFAULT_VIEW]).get(str(action), str(action))
+
+
+def label_word(label: str, view: str = DEFAULT_VIEW, detail: bool = False) -> str:
+    """The band label as shown: "High risk" in tables, filters and cards (both views); with the
+    gloss in Business View detail text (12.2). Other labels (due on receipt) unchanged."""
+    if view == BUSINESS_VIEW and detail:
+        for b, lab in LABELS.items():
+            if label == lab:
+                return GLOSS[b]
+    return str(label)
+
+
+def chip_text(label: str, action: str, view: str = DEFAULT_VIEW) -> str:
+    """"High risk · review" (IT) or "High risk · Check first" (Business), band and action apart."""
+    return f"{label} · {action_word(action, view)}"
+
+
+def chip_html(label: str, action: str, view: str = DEFAULT_VIEW, detail: bool = False) -> str:
+    return f"{coloured(label_word(label, view, detail))} · {coloured(action_word(action, view))}"
 
 
 def cell_style(value) -> str:
@@ -389,7 +439,7 @@ def summary(df: pd.DataFrame, value_col: str = "amount_usd") -> dict:
 
 
 def high_band_line(s: dict) -> str:
-    return f"Likely late: {s['high']['count']} invoices, {s['high_exposure_share']:.0%} of total exposure"
+    return f"{LABELS['high']}: {s['high']['count']} invoices, {s['high_exposure_share']:.0%} of total exposure"
 
 
 def money(x: float) -> str:
@@ -629,7 +679,17 @@ def ibm_table(rows: pd.DataFrame, a_probs: dict, b_probs: dict | None, today: dt
     df["amount_value"] = df["amount"].astype(float)
     df["exposure"] = df["amount_value"] * df["probability"]
     df["move"] = [band_move(a, b) if b_probs else DISPUTE_NA for a, b in zip(df["band_a"], df["band"])]
+    # 12.3: Model A's own band, label and action (its saved cut-offs and fairness table), for the
+    # "Invoice-day" and "Side by side" views. Display only: the same rule as the detail.
+    acts_a = [action_for(b, {"country_code": r["country_code"], "hist_group": r["hist_group"]}, a_groups)
+              for b, (_, r) in zip(df["band_a"], df.iterrows())]
+    df["label_a"] = df["band_a"].map(LABELS)
+    df["action_a"] = [a["action"] for a in acts_a]
+    df["exposure_a"] = df["amount_value"] * df["prob_a"]
     _due_on_receipt(df, "invoice_date")
+    dor = df["due_on_receipt"]
+    df.loc[dor, "label_a"] = DUE_ON_RECEIPT
+    df.loc[dor, "action_a"] = ACTION_MONITOR
     df["chance_a"] = [chance_text(p) for p in df["prob_a"]]
     df["chance"] = [chance_text(p) for p in df["prob_b"]] if b_probs else DISPUTE_NA
     df["_order"] = df["band"].map(BAND_ORDER)
@@ -641,7 +701,7 @@ MOVES = ("Moved up a band", "Moved down a band", "Same band")
 
 
 def band_move(before: str, after: str) -> str:
-    """Up means riskier (towards Likely late)."""
+    """Up means riskier (towards High risk)."""
     if BAND_ORDER[after] < BAND_ORDER[before]:
         return MOVES[0]
     if BAND_ORDER[after] > BAND_ORDER[before]:
@@ -664,39 +724,52 @@ def before_after_counts(df: pd.DataFrame) -> pd.DataFrame:
 
 # ---------------------------------------------------------------- screen tables (11.4)
 
-def display_table(df: pd.DataFrame) -> pd.DataFrame:
-    """Invoice-set table in spec order (3.3), with replay dates and plain chances."""
+AMOUNT_USD_COL = "Amount (USD)"
+AMOUNT_NS_COL = f"Amount ({CURRENCY_NOT_STATED})"
+CHANCE_COL = "Chance of late payment"
+CHANCE_A_COL = "Invoice-day chance"
+CHANCE_B_COL = "Today's chance"
+LABEL_A_COL = "Invoice-day label"
+ACTION_A_COL = "Invoice-day action"
+
+
+def display_table(df: pd.DataFrame, view: str = DEFAULT_VIEW) -> pd.DataFrame:
+    """Invoice-set table: core columns only (12.4); full detail in the invoice detail. Label is
+    the band label in both views; Action is the view's word for the stored action (12.2)."""
     return pd.DataFrame({
-        "Customer": df["customer"],
         "Invoice ID": df["invoice_id"],
-        "Posting date": df["shown_posting"] if "shown_posting" in df else df["posting_date"],
+        "Customer": df["customer"],
+        "Label": df["label"],
+        "Action": [action_word(a, view) for a in df["action"]],
+        CHANCE_COL: df["chance"] if "chance" in df else [chance_text(p) for p in df["probability"]],
+        AMOUNT_USD_COL: [amount_text(a, c) for a, c in zip(df["amount_usd"], df["cad_converted"])],
         "Due date": df["shown_due"] if "shown_due" in df else df["due_date"],
-        "Days until due / overdue": df["due_text"],
-        "Amount (USD)": [amount_text(a, c) for a, c in zip(df["amount_usd"], df["cad_converted"])],
-        "Chance of late payment": df["chance"] if "chance" in df else [chance_text(p) for p in df["probability"]],
         EXPOSURE_COL: df["exposure"].round(2),
-        "Label": df["label"],
-        "Action": df["action"],
-        "Dispute status": df["dispute"],
     })
 
 
-def ibm_display_table(df: pd.DataFrame) -> pd.DataFrame:
-    return pd.DataFrame({
-        "Customer": df["customer"],
-        "Invoice ID": df["invoice_id"],
-        "Invoice date": df["shown_invoice"],
-        "10-day check": df["shown_check"],
-        "Due date": df["shown_due"],
-        "Days until due": df["due_text"],
-        f"Amount ({CURRENCY_NOT_STATED})": [money(a) for a in df["amount_value"]],
-        "Invoice-day chance": df["chance_a"],
-        "Today's chance": df["chance"],
-        "Change": df["move"],
-        EXPOSURE_COL: df["exposure"].round(2),
-        "Label": df["label"],
-        "Action": df["action"],
-    })
+def ibm_display_table(df: pd.DataFrame, view: str = DEFAULT_VIEW,
+                      score_view: str = S.DEFAULT_SCORE_VIEW) -> pd.DataFrame:
+    """IBM-set table for the chosen stored score (12.3): the 10-day check (default, with the
+    invoice-day chance as the earlier result), the invoice-day score only, or both with the
+    band move. Never re-scores."""
+    base = {"Invoice ID": df["invoice_id"], "Customer": df["customer"]}
+    tail = {AMOUNT_NS_COL: [money(a) for a in df["amount_value"]], "Due date": df["shown_due"]}
+    if score_view == S.SCORE_VIEWS[1]:
+        return pd.DataFrame({**base, "Label": df["label_a"],
+                             "Action": [action_word(a, view) for a in df["action_a"]],
+                             CHANCE_A_COL: df["chance_a"], **tail,
+                             EXPOSURE_COL: df["exposure_a"].round(2)})
+    if score_view == S.SCORE_VIEWS[2]:
+        return pd.DataFrame({**base, CHANCE_A_COL: df["chance_a"], LABEL_A_COL: df["label_a"],
+                             ACTION_A_COL: [action_word(a, view) for a in df["action_a"]],
+                             CHANCE_B_COL: df["chance"], "Label": df["label"],
+                             "Action": [action_word(a, view) for a in df["action"]],
+                             "Change": df["move"], **tail})
+    return pd.DataFrame({**base, "Label": df["label"],
+                         "Action": [action_word(a, view) for a in df["action"]],
+                         CHANCE_B_COL: df["chance"], CHANCE_A_COL: df["chance_a"], **tail,
+                         EXPOSURE_COL: df["exposure"].round(2)})
 
 
 def not_scored_table(ds: str, view: pd.DataFrame, today: dt.date) -> pd.DataFrame:
@@ -794,12 +867,104 @@ def current_table(ss, data: dict) -> pd.DataFrame:
 
 # ---------------------------------------------------------------- shared screen parts
 
-def na_box(reason: str) -> None:
-    """Grey "Not applicable for this dataset" box with its reason (11.1)."""
+NOTICE_HEADING = "**Notices**"
+NOTICES_KEY = "_notices"
+
+
+def notices_begin(state) -> None:
+    """Start collecting this run's notices (12.4): one block per page."""
+    state[NOTICES_KEY] = []
+
+
+def notice(text: str) -> None:
+    """Add a line to the page's one notice block ("Not scored yet", "Not applicable for this
+    dataset", blocked reminder drafts, drafts left). Without a collector it is shown in place."""
     import streamlit as st
-    st.markdown(f'<div style="background:#F3F4F6;border:1px solid #D1D5DB;border-radius:6px;'
-                f'padding:0.6rem 0.9rem;color:#374151"><b>{NA_TITLE}</b><br>{reason}</div>',
-                unsafe_allow_html=True)
+    items = st.session_state.get(NOTICES_KEY)
+    if isinstance(items, list):
+        if text not in items:
+            items.append(text)
+        return
+    st.caption(text)
+
+
+def notices_render(container, state) -> None:
+    """Write the collected notices into the page's notice container, as one markdown element."""
+    items = state.pop(NOTICES_KEY, None) or []
+    if not items:
+        return
+    with container:
+        st_ = __import__("streamlit")
+        st_.markdown("<style>.st-key-notice_block{background:#F3F4F6;border-radius:6px;"
+                     "padding:0.5rem 0.9rem;}</style>", unsafe_allow_html=True)
+        with st_.container(key="notice_block"):
+            st_.markdown(NOTICE_HEADING + "\n\n" + "\n".join(f"- {x}" for x in items))
+
+
+def na_box(reason: str, what: str = "") -> None:
+    """"Not applicable for this dataset" with its reason (11.1), in the page's notice block."""
+    notice((f"{what}: " if what else "") + f"**{NA_TITLE}**. {reason}")
+
+
+# ---------------------------------------------------------------- status strip and goal line (12.4, 12.6)
+
+GOAL_LINE = {
+    BUSINESS_VIEW: ("Spot invoices likely to be paid late, early enough to act, see why, and decide "
+                    "what to do. A person approves every action."),
+    IT_VIEW: ("Two logistic regression models (history only, and history plus notes) score every "
+              "open invoice, on invoice day and 10 days before the due date, with per-invoice "
+              "reasons, cut-offs set on validation data, results from a single test, and a person "
+              "approving every action."),
+}
+# Spec 12.6 v0.6.1 (D-161): the IT View line is worded per dataset. GOAL_LINE[IT_VIEW] is the
+# IBM-set line; the invoice set has one model and no 10-day check.
+GOAL_LINE_IT = {
+    "invoice_set": ("A logistic regression model scores every open invoice on its invoice day, "
+                    "with per-invoice reasons, cut-offs set on validation data, results from a "
+                    "single test, and a person approving every action."),
+    "ibm_set": GOAL_LINE[IT_VIEW],
+}
+DOMAIN_LINE = ("Built for commercial insurance billing; this demo uses public business-to-business "
+               "invoice data and synthetic collector notes. The approach carries over, and the "
+               "models are retrained on client data.")
+XGBOOST_NOTE = ("Stage 1 XGBoost figures come from the offline test evaluation "
+                "(`reports/evaluation/metrics.json`), not live in-app scoring.")
+STRIP_MARK = "status-strip"
+
+
+def currency_caveat(ds: str, rate: float) -> str:
+    return f"USD, CAD at {rate:g}" if ds == "invoice_set" else CURRENCY_NOT_STATED
+
+
+def batch_state(state) -> str:
+    log = state.get("run_log") or []
+    if not log:
+        return "not run"
+    last = log[-1]
+    when = str(last.get("time", ""))[11:16] or str(last.get("time", ""))
+    return f"run at {when}, {int(last.get('scored', 0)):,} scored"
+
+
+def status_strip_text(state, ds: str, rate: float) -> str:
+    return " · ".join([SHOWING[ds], f"View: {view_of(state)}", f"Batch: {batch_state(state)}",
+                       f"Currency: {currency_caveat(ds, rate)}"])
+
+
+def status_strip(state, ds: str, rate: float) -> None:
+    """The compact strip at the top of every page after the lock (12.4)."""
+    import streamlit as st
+    st.markdown(f'<div class="{STRIP_MARK}" style="background:#EFF6FF;border:1px solid #BFDBFE;'
+                f'border-radius:6px;padding:0.35rem 0.8rem;font-size:0.9rem;color:#1E3A8A">'
+                f'{status_strip_text(state, ds, rate)}</div>', unsafe_allow_html=True)
+
+
+def goal_line(state, ds: str | None = None) -> str:
+    """The goal line for the view; in IT View, worded for the locked dataset (12.6 v0.6.1)."""
+    view = view_of(state)
+    if view == IT_VIEW:
+        ds = ds or (state.get("dataset") if hasattr(state, "get") else None)
+        return GOAL_LINE_IT.get(ds, GOAL_LINE[IT_VIEW])
+    return GOAL_LINE[view]
 
 
 def dataset_banner(ds: str) -> None:
@@ -812,3 +977,43 @@ def timeline_md(ds: str) -> str:
     the locked dataset's check in bold."""
     mark = {"invoice_set": 1, "ibm_set": 2}[ds]
     return " → ".join(f"**{s}**" if i == mark else s for i, s in enumerate(TIMELINE))
+
+
+# ---------------------------------------------------------------- IT View context (12.1)
+
+def model_context(data: dict, ds: str, cutoffs: dict) -> list[str]:
+    """Model name, bundle SHA-256 prefix and cut-offs in use, read from manifest.json and the
+    session's cut-offs (IT View)."""
+    sha = (data.get("manifest") or {}).get("bundles_sha256") or {}
+    keys = ([("stage1", "stage1_logistic")] if ds == "invoice_set"
+            else [("model_a", "model_a_logistic"), ("model_b", "model_b_logistic")])
+    lines = []
+    for name, key in keys:
+        h = str(sha.get(key) or "")
+        lines.append(f"{MODEL_NAMES[name]}: bundle `{key}`, SHA-256 `{h[:12] or 'not recorded'}`")
+    lines.append(f"Cut-offs in use: medium {cutoffs['medium']:.3f}, high {cutoffs['high']:.3f}")
+    if ds == "ibm_set":
+        a_med, a_high = stage2_defaults(data["thresholds"], "model_a")
+        lines.append(f"Invoice-day score (Model A) keeps its saved cut-offs: medium {a_med:.3f}, "
+                     f"high {a_high:.3f}")
+    return lines
+
+
+# ---------------------------------------------------------------- actions (13)
+
+def name_terms(data: dict) -> tuple:
+    """Unmasked customer names or identifiers held in the app data, used only to refuse a note or
+    an edited draft that contains one (13: masking rules apply to free text). Never shown. The
+    app data holds masked labels only, so this is usually just the hashed customer keys."""
+    out: set[str] = set()
+    for key in ("stage1_rows", "stage2_rows"):
+        frame = data.get(key)
+        if frame is None:
+            continue
+        for col in frame.columns:
+            c = str(col).lower()
+            if c == "customer_label":
+                continue
+            if "name" in c or c in ("customer_key", "cust_number"):
+                out.update(str(v).strip() for v in frame[col].dropna().unique() if str(v).strip())
+    return tuple(sorted(out))
