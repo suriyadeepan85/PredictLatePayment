@@ -390,6 +390,18 @@ async function icon(Comp, color) {
   legend(s);
   s.addNotes("The loop on the left is the model lifecycle. Train with versioned data and code; register the model with its version and model card; validate on a time split with the fairness check and a sign-off; deploy while keeping the previous version ready; monitor drift, calibration and data quality; collect actual payment outcomes and compare them with what was predicted, which is the evidence for retraining. Rollback means re-deploying the previous registered version. Built today: MLflow tracking, frozen models with cards and hashes, a single frozen test evaluation and 281 automated tests, including the leakage rules. Proposed: a model registry, monitoring, alerts, the outcome feedback loop and the operational items on the right. The monthly retraining cadence is a starting point to agree with the client.");
 
+  // ROI method
+  s = content("How we estimate ROI, without client figures", "D Enterprise");
+  tag(s, PROP);
+  const rf = [["3 IT figures", "Notices sent, premium on notices, late-payment accounts", "ext"], ["Model accuracy", "Test result: 60% flagged, 46% correct", "int"], ["Planning assumptions", "Low, middle, high; each labelled", "prop"], ["Excel calculator", "Formulas, no client data stored here", "key"], ["Outputs", "Net benefit, ROI, break-even success rate", "navy"]];
+  rf.forEach(([h, b, k], i) => { const x = 0.5 + i * 1.84; box(s, x, 1.3, 1.62, 0.95, h, b, k); if (i < 4) arr(s, x + 1.63, 1.775, x + 1.83, 1.775); });
+  T(s, [{ text: "ROI = ", options: { bold: true, color: NAVY } }, { text: "(admin savings + earlier cash + bad debt avoided \u2212 extra follow-up \u2212 running cost) \u00f7 running cost" }], { x: 0.5, y: 2.42, w: 9, h: 0.3, fontSize: 12 });
+  card(s, 0.5, 2.85, 3.0, 2.1, "DCEFEA");
+  bullets(s, [{ text: "Why break-even leads", options: { bold: true, color: TEAL } }, "Answers \"what must be true for this to pay off?\"", "Needs no client totals in the deck", "Example: pays off if early contact prevents 13% of flagged notices (sample inputs)"], { x: 0.65, y: 2.92, w: 2.75, h: 2.0, fontSize: 11 });
+  card(s, 3.7, 2.85, 5.8, 2.1, MIST);
+  bullets(s, [{ text: "Conditions and caveats", options: { bold: true, color: AMB } }, "Client agrees which business is in scope", "Early contact allowed by regulation and broker agreements", "Built from IT data plus typical planning assumptions, each labelled; not yet confirmed by Finance", "Accuracy from public B2B invoices: re-measured on client data", "Final ROI recalculated from pilot results at the last gate", "Client figures entered offline, inside company systems"], { x: 3.85, y: 2.92, w: 5.55, h: 2.0, fontSize: 10.5, paraSpaceAfter: 2 });
+  s.addNotes("How we estimate return without showing any client totals. Three yearly figures come from IT systems: cancellation notices sent, premium on those notices and accounts with at least one late payment. They are entered offline into an Excel calculator, together with the model's test accuracy and planning assumptions in low, middle and high cases: early-contact success, cost per notice and per reinstatement, cost of capital, write-off rate, collector time and running cost. Each assumption is labelled; only cost of capital and agency fees are common rules of thumb, the rest are planning assumptions to replace in the pilot. The calculator returns net benefit, ROI and the break-even success rate. We lead with break-even because it answers what must be true for the solution to pay off without exposing client figures. The conditions on the right matter: the client must agree the scope of business, early contact must be allowed, and the final ROI is recalculated from measured pilot results.");
+
   // 24 Roadmap
   s = content("Production implementation roadmap", "D Enterprise");
   tag(s, PROP);
@@ -422,6 +434,12 @@ async function icon(Comp, color) {
   shot(s, "evid_curve", 0.5, 1.0, 4.4, 3.9); shot(s, "evid_bars", 5.1, 1.0, 4.4, 3.9);
   T(s, "Left: catch curve on the test set. Right: what pushes estimates toward late (red) or on time (green).", { x: 0.5, y: 4.95, w: 9, h: 0.25, fontSize: 10, color: SLATE });
   s.addNotes("Two real screens from the Evidence and charts page. Left: if the team works invoices from riskiest to least risky, the solid line shows the share of late invoices reached; at 20% of invoices it reaches 64%, against 20% for random order. Right: the model's own weights, showing which inputs push toward late and which toward on time across the model. Both use the test set with real outcomes.");
+
+  s = content("Appendix C: ROI calculator, illustrative sample inputs", "Appendix");
+  s.addImage({ path: "/home/claude/roi/ROI_snapshot_example.png", x: 2.2, y: 0.98, w: 5.6, h: 5.6 * 1091 / 1572, altText: "ROI calculator with sample inputs" });
+  s.addShape(pres.shapes.RECTANGLE, { x: 2.2, y: 0.98, w: 5.6, h: 5.6 * 1091 / 1572, fill: { type: "none" }, line: { color: HEX.grid, width: 0.75 } });
+  T(s, "Illustrative example with sample inputs, not client figures. Actual figures are entered offline from IT data.", { x: 0.5, y: 5.3 - 0.32, w: 9, h: 0.25, fontSize: 10, italic: true, color: SLATE, align: "center" });
+  s.addNotes("The Excel calculator itself, filled with sample inputs only: 10,000 notices, $50 million premium and 8,000 late-payment accounts. Blue cells are assumptions, yellow cells are the three inputs, results are formulas. With these sample inputs the middle case returns about $107,000 net benefit a year and breaks even at 13% early-contact success; the low case is negative, which shows when the solution would not pay. Real client figures stay offline.");
 
   s = content("Appendix B: technology, files and open gaps", "Appendix");
   card(s, 0.5, 1.05, 4.35, 3.95, MIST);

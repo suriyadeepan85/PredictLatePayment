@@ -306,6 +306,17 @@ async function icon(Comp, color) {
   T(s, "The core stays the same: risk scores, reasons, a ranked worklist and a person approving every action.", { x: 0.5, y: 4.75, w: 9, h: 0.3, fontSize: 12, italic: true, color: SLATE });
   s.addNotes("What a client would see differently. The prototype runs on public data with synthetic notes and a simulated Outbox. At a client it runs on the client's own billing and payment data, voluntary book only, with real collector notes, real sending after approval, sign-in with roles and a database. Further features are chosen per client during discovery; the ones listed are examples, not commitments. The core stays the same.");
 
+  // ROI method (business)
+  s = content("How we estimate the return", "Value");
+  const st = [["Three yearly figures from IT", "Notices sent, premium on them, late-payment accounts"], ["Planning assumptions", "Low, middle and high cases, each labelled"], ["Excel calculator", "Benefit, cost, return and break-even"]];
+  st.forEach(([h, d], i) => { const x = 0.5 + i * 3.05; card(s, x, 1.2, 2.8, 1.35, MIST); T(s, h, { x: x + 0.15, y: 1.3, w: 2.5, h: 0.45, fontSize: 15, bold: true, color: NAVY }); T(s, d, { x: x + 0.15, y: 1.8, w: 2.5, h: 0.7, fontSize: 13 }); if (i < 2) arrow(s, x + 2.82, 1.87, x + 3.03, 1.87); });
+  card(s, 0.5, 2.8, 4.35, 1.95, "DCEFEA");
+  T(s, [{ text: "The question we answer first", options: { bold: true, color: TEAL, breakLine: true } }, { text: "How often must early contact prevent a cancellation notice for this to pay for itself? With sample inputs: about 13% of flagged notices." }], { x: 0.7, y: 2.9, w: 4.0, h: 1.8, fontSize: 14 });
+  card(s, 5.15, 2.8, 4.35, 1.95, MIST);
+  T(s, [{ text: "Conditions", options: { bold: true, color: AMB, breakLine: true } }, { text: "Client agrees which business is in scope", options: { bullet: true, breakLine: true } }, { text: "Early contact is allowed by regulation and broker agreements", options: { bullet: true, breakLine: true } }, { text: "Final return measured in the pilot", options: { bullet: true } }], { x: 5.3, y: 2.9, w: 4.05, h: 1.8, fontSize: 13, paraSpaceAfter: 3 });
+  T(s, "No client figures are shown: real numbers are entered offline, inside company systems.", { x: 0.5, y: 4.85, w: 9, h: 0.3, fontSize: 11, italic: true, color: SLATE });
+  s.addNotes("We estimate the return from three yearly figures available in IT systems, entered offline into a spreadsheet with labelled planning assumptions in low, middle and high cases. Rather than claim a dollar figure, we lead with break-even: how often early contact must prevent a cancellation notice for the solution to pay for itself. With sample inputs that is about 13%. The client must agree the scope of business, early contact must be allowed, and the real return is measured in the pilot.");
+
   // 13 Close
   s = pres.addSlide({ masterName: "DARK_CLOSE", sectionTitle: "Value" });
   s.addText("See the risk before the payment becomes late", { placeholder: "title" });
