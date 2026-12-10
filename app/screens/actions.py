@@ -14,7 +14,7 @@ from app import state as S
 from app.screens import common as C
 from app.screens import invoice_detail as D
 
-SESSION_BANNER = "Kept for this session only. Nothing leaves the app; download the log to keep it."
+SESSION_BANNER = "Kept for this session only. Nothing is sent to customers; download the log to keep it."
 # 14.6 (D-166): the Outbox banner wording changes; the AI note is added to the page.
 OUTBOX_BANNER = "Simulated: nothing is sent to customers"
 AI_NOTE = "AI drafts are written by an AI service from masked invoice details."

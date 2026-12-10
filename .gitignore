@@ -17,3 +17,4 @@ app/data/
 !data/synthetic/
 !data/synthetic/notes_masked.csv
 docs/presentation/screens/
+.streamlit/secrets.toml

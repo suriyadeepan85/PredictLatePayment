@@ -327,7 +327,8 @@ Passed checks are listed under "Checks passed".
 
 ### 14.6 Audit and wording
 - Action log events: AI draft created (with model name), AI draft regenerated, AI draft blocked, AI unavailable, call brief created. CSV stays masked.
-- Outbox banner becomes "Simulated: nothing is sent to customers". Actions page note adds: "AI drafts are written by an AI service from masked invoice details."
+- Outbox banner becomes "Simulated: nothing is sent to customers". Actions page session note becomes "Kept for this session only. Nothing is sent to customers; download the log to keep it." and adds: "AI drafts are written by an AI service from masked invoice details." Sidebar status line reads "Drafts: template or AI". The call brief's first section is titled "Why it is High risk" (QA T-021 bans "at risk" on Invoices).
+- Deploy: secrets `ANTHROPIC_API_KEY` (required for AI) and `AI_MODEL` (optional); `.streamlit/secrets.toml` is git-ignored.
 
 ### 14.7 Files and tests
 - New `app/ai_assist.py` (prompt building, API call, checks, fallback); screens and state updated; `requirements.txt` adds `anthropic`; `app/outreach.py` unchanged (called, not modified).

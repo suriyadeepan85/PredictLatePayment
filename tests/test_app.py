@@ -334,7 +334,7 @@ def test_a10_no_password_set(monkeypatch):
 def test_a11_smoke_every_page_both_datasets_and_go_buttons():
     at = login(new_app())
     assert "Scoring: live, in-app model" in [c.value for c in at.sidebar.caption]
-    assert "Drafts: template" in [c.value for c in at.sidebar.caption]
+    assert "Drafts: template or AI" in [c.value for c in at.sidebar.caption]
     # no pages before the lock; the view toggle (12.1) is the only other radio
     assert [r.key for r in at.radio] == ["ds_choice", "view_choice"]
     assert at.radio(key="ds_choice").options == [C.DATASET_NAMES[k] for k in S.DATASET_KEYS]
