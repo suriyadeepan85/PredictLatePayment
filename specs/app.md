@@ -326,7 +326,8 @@ Passed checks are listed under "Checks passed".
 - Call brief opens in an expander from the invoice detail and from the Actions worklist row; it is read-only text plus a "Copy" button.
 
 ### 14.6 Audit and wording
-- Action log events: AI draft created (with model name), AI draft regenerated, AI draft blocked, AI unavailable, call brief created. CSV stays masked.
+- Action log events: AI draft created (with model name), AI draft regenerated, AI draft blocked (a blocked call brief uses this event with "call brief" in the detail), AI unavailable, call brief created. CSV stays masked.
+- The phrase check ignores the exact fact text the app sent (note-signal values; for briefs also the reasons), so a sent dispute reason such as "duplicate charge" can be repeated (review T-046 R1).
 - Outbox banner becomes "Simulated: nothing is sent to customers". Actions page session note becomes "Kept for this session only. Nothing is sent to customers; download the log to keep it." and adds: "AI drafts are written by an AI service from masked invoice details." Sidebar status line reads "Drafts: template or AI". The call brief's first section is titled "Why it is High risk" (QA T-021 bans "at risk" on Invoices).
 - Deploy: secrets `ANTHROPIC_API_KEY` (required for AI) and `AI_MODEL` (optional); `.streamlit/secrets.toml` is git-ignored.
 
@@ -338,7 +339,7 @@ Passed checks are listed under "Checks passed".
 ## Change log
 | Date | Change |
 |---|---|
-| Dec 10, 2026 | v0.7 (coordinator, owner request Dec 10; D-165, D-166 PROPOSED): section 14, generative AI drafts and call brief |
+| Dec 10, 2026 | v0.7 (coordinator, owner request Dec 10; D-165, D-166 APPROVED Dec 10; D-167): section 14, generative AI drafts and call brief |
 | Nov 30, 2026 | v0.6.1 (coordinator, owner Nov 30 7:23 pm, D-161): T-039 questions settled (goal line per dataset, bundle SHA-256, technical-details placement, gloss in Business View); sections 12 and 13 share one QA round |
 | Nov 30, 2026 | v0.6 (coordinator, owner approvals Nov 30; D-155 to D-160, D-031): section 12 dual-lens polish with 12.6 goal line; section 13 Actions page (simulated send) |
 | Nov 28, 2026 | v0.1: first draft (T-001) |

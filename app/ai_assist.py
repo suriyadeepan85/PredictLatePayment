@@ -210,7 +210,9 @@ _COMMON_RULES = (
     "date, write it exactly as 'due_date_text'. Do not mention legal action, penalties, fees, "
     "collection agencies, policy cancellation or loss of coverage, and never ask for bank, card "
     "or account details. Output plain text only: no markdown, no headings with #, no bold, no "
-    "links, no email addresses."
+    "links, no email addresses. Do not add any other number, time, phone number or deadline "
+    "(such as 'within 5 days'), and avoid the words charge, interest, debt, recovery, immediately, "
+    "urgent, swift, flagged and PIN unless they appear in the facts you were given."
 )
 
 SYSTEM_PROMPTS = {
@@ -413,6 +415,18 @@ def _check_due(text: str, payload: dict, kind: str) -> bool:
     return True
 
 
+def _strip_given_facts(text: str, payload: dict, kind: str) -> str:
+    """Remove fact text the app itself sent (note-signal values; for briefs also the reasons) so a
+    faithful repeat such as a 'duplicate charge' dispute reason is not read as a threat (review
+    T-046 R1). Only those exact strings are removed; other blocked words still fail."""
+    facts = [str(v) for v in (payload.get("note_signals") or {}).values()]
+    if kind == "brief":
+        facts += [str(r) for r in payload.get("reasons") or []]
+    for f in sorted({f for f in facts if len(f.strip()) >= 3}, key=len, reverse=True):
+        text = re.sub(re.escape(f), " ", text, flags=re.I)
+    return text
+
+
 def _check_phrases(text: str, kind: str) -> bool:
     if _BLOCKED_RE.search(text):
         return False
@@ -446,7 +460,7 @@ def check_output(text: str, payload: dict, kind: str, names: Iterable[str] = ())
         "masked": _check_masked(text, payload, names),
         "amount": _check_amount(text, payload, kind),
         "due_date": _check_due(text, payload, kind),
-        "phrases": _check_phrases(text, kind),
+        "phrases": _check_phrases(_strip_given_facts(text, payload, kind), kind),
         "length": _check_length(text, kind),
         "plain": _check_plain(text),
     }

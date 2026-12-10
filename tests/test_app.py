@@ -2528,3 +2528,24 @@ def test_t043_only_ai_assist_holds_network_code():
     src = (ROOT / "app" / "ai_assist.py").read_text(encoding="utf-8")
     assert "import anthropic" in src and "max_retries=0" in src
     assert "anthropic" in (ROOT / "requirements.txt").read_text()
+
+
+def test_t047_brief_may_repeat_a_sent_dispute_reason_but_not_add_threats():
+    import app.ai_assist as A
+    payload = {"note_signals": {"Dispute reason": "duplicate charge"}, "reasons": ["Paid late on 3 of last 4 invoices"]}
+    ok = "Open issue: the customer disputes a duplicate charge on this invoice. Ask for details."
+    assert A._check_phrases(A._strip_given_facts(ok, payload, "brief"), "brief")
+    bad = ok + " A late charge will be added."
+    assert not A._check_phrases(A._strip_given_facts(bad, payload, "brief"), "brief")
+
+
+def test_t047_api_key_read_from_streamlit_secrets(monkeypatch):
+    import app.ai_assist as A, streamlit as st
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    class Sec(dict):
+        pass
+    monkeypatch.setattr(st, "secrets", Sec(ANTHROPIC_API_KEY=" sk-test "), raising=False)
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("ai_assist_fresh", str(ROOT / "app" / "ai_assist.py"))
+    fresh = importlib.util.module_from_spec(spec); spec.loader.exec_module(fresh)
+    assert fresh.get_api_key() == "sk-test"      # the real loader, not the autouse stub
