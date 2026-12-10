@@ -7,9 +7,12 @@ read from today's run (``C.current_table``); this page never scores.
 """
 from __future__ import annotations
 
+import re
+
 import pandas as pd
 import streamlit as st
 
+from app import ai_assist as A
 from app import state as S
 from app.screens import common as C
 from app.screens import invoice_detail as D
@@ -65,13 +68,31 @@ def outbox_table(items: list[dict]) -> pd.DataFrame:
                         columns=["Invoice ID", "Customer", "Time", "Subject"])
 
 
+# 14.5 (QA T-044 m2): the model name is IT View only. Business View shows this plain word in the
+# log's Detail column; the stored log and the CSV keep the model name (14.6 audit).
+MODEL_PLAIN = "AI model"
+_MODEL_ID = re.compile(r"\bclaude-[\w.-]*\w")
+
+
+def detail_for_view(detail: str, view: str = C.DEFAULT_VIEW) -> str:
+    """The log detail as the view shows it: unchanged in IT View, without the model name in
+    Business View."""
+    text = str(detail)
+    if view != C.BUSINESS_VIEW:
+        return text
+    for name in sorted({A.model_name(), A.DEFAULT_MODEL}, key=len, reverse=True):
+        if name:
+            text = text.replace(name, MODEL_PLAIN)
+    return _MODEL_ID.sub(MODEL_PLAIN, text)
+
+
 def log_table(log: list[dict], view: str = C.DEFAULT_VIEW) -> pd.DataFrame:
     ev = EVENT_COLUMN.get(view, "event_code")
     return pd.DataFrame({"Time": [r["time"].replace("T", " ") for r in log],
                          "Event": [r[ev] for r in log],
                          "Invoice ID": [r["invoice_id"] for r in log],
                          "Customer": [r["customer"] for r in log],
-                         "Detail": [r["detail"] for r in log],
+                         "Detail": [detail_for_view(r["detail"], view) for r in log],
                          "Note": [r["note"] for r in log]},
                         columns=["Time", "Event", "Invoice ID", "Customer", "Detail", "Note"])
 

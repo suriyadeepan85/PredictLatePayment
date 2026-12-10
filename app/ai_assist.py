@@ -265,11 +265,18 @@ BLOCKED_PATTERNS = tuple(re.escape(w) for w in outreach.BANNED_WORDS) + (
     r"bank (account|details)", r"account (number|details)", r"routing number", r"sort code",
     r"iban", r"swift", r"wire transfer", r"(credit|debit) card", r"card (number|details)",
     r"password", r"pin", r"log ?in", r"click here", r"cvv",
+    # T-045 (QA T-044 m1): fees, charges, penalties, interest, debt recovery, collection agencies
+    r"fees?", r"charge[sd]?", r"charging", r"surcharge[sd]?", r"penalt\w*", r"interest",
+    r"accru\w*", r"debts?", r"recover(y|ies)", r"debt collect\w*", r"collection agenc\w*",
 )
 # A reminder never tells the customer about the model (internal context only).
 BLOCKED_IN_DRAFT = (r"high risk", r"medium risk", r"low risk", r"risk (score|band|rating)",
                     r"probabilit\w*", r"likely (to pay )?late", r"predict\w*", r"our model",
-                    r"ai model", r"machine learning", r"algorithm\w*", r"flagged")
+                    r"ai model", r"machine learning", r"algorithm\w*", r"flagged",
+                    # T-045 (QA T-044 m1): the model's estimate never goes into a customer message
+                    r"chances?", r"likelihood", r"odds", r"percent(age)?", r"pay(s|ing)? late")
+# Any percentage in a reminder (the model's estimate), e.g. "72%" or "72 %".
+_PERCENT_RE = re.compile(r"\d\s?%|%\s?\d")
 _BLOCKED_RE = re.compile(r"\b(?:" + "|".join(BLOCKED_PATTERNS) + r")\b", re.I)
 _BLOCKED_DRAFT_RE = re.compile(r"\b(?:" + "|".join(BLOCKED_IN_DRAFT) + r")\b", re.I)
 
@@ -284,8 +291,12 @@ _DATE_MDY = re.compile(rf"\b{_MON}\s+(\d{{1,2}})(?:st|nd|rd|th)?(?:,?\s+(\d{{4}}
 _DATE_DMY = re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?{_MON}(?:,?\s+(\d{{4}}))?\b", re.I)
 _DATE_ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 _DATE_SLASH = re.compile(r"\b(\d{1,2})[/.](\d{1,2})[/.](\d{2,4})\b")
+# T-045 (QA T-044 M1): month/day with no year ("12/23") and an ordinal day alone ("the 23rd").
+_DATE_MD = re.compile(r"(?<![\d/.])(\d{1,2})/(\d{1,2})(?![\d/]|\.\d)")
+_DATE_ORD = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)\b", re.I)
+# Every number written in a reply (T-045): "1,234.50", "1234.5", "250", "0420".
+_ANY_NUM = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
 
-_MONEY_NUM = re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d{1,2})(?![\d%])")
 _CUR_NUM = re.compile(r"(?:USD|CAD|EUR|GBP|INR|US\$|C\$|\$|£|€|₹)\s?(\d[\d,]*(?:\.\d+)?)", re.I)
 _CUR_MARK = re.compile(r"\b(USD|CAD|EUR|GBP|INR|AUD|dollars?|euros?|pounds?|rupees?)\b|[$£€₹]", re.I)
 
@@ -316,8 +327,20 @@ def _dates_in(text: str) -> list[tuple[int | None, int, int]]:
         out.append((int(m.group(1)), int(m.group(2)), int(m.group(3))))
     for m in _DATE_SLASH.finditer(text):
         y = int(m.group(3))
-        out.append((y + 2000 if y < 100 else y, int(m.group(1)), int(m.group(2))))
+        out.append((y + 2000 if y < 100 else y, *_md(int(m.group(1)), int(m.group(2)))))
+    for m in _DATE_MD.finditer(text):
+        out.append((None, *_md(int(m.group(1)), int(m.group(2)))))
     return out
+
+
+def _md(a: int, b: int) -> tuple[int, int]:
+    """(month, day) from "a/b": month first (US), day first only when a cannot be a month."""
+    return (b, a) if a > 12 >= b else (a, b)
+
+
+def _ordinal_days(text: str) -> list[int]:
+    """Every ordinal day written in the text ("23rd", "the 1st", "December 20th")."""
+    return [int(m.group(1)) for m in _DATE_ORD.finditer(text)]
 
 
 def _check_masked(text: str, payload: dict, names) -> bool:
@@ -327,11 +350,31 @@ def _check_masked(text: str, payload: dict, names) -> bool:
     return labels <= {payload["customer"]}
 
 
+def _allowed_numbers(payload: dict, kind: str) -> set[float]:
+    """The numbers the facts allow in a reply (T-045, QA T-044 M1): the invoice amount (any
+    formatting: "5,000.00", "5000", "$5,000"; a rounded figure is a different amount), days to due, the due date's day, month and year, the digits of the
+    invoice ID and of the masked label. A call brief may also repeat the probability and the
+    figures in the reasons and note signals it was given; a reminder may not."""
+    amount = float(payload["amount"])
+    due = dt.date.fromisoformat(payload["due_date"])
+    allowed = {amount, float(abs(int(payload.get("days_to_due") or 0))),
+               float(due.day), float(due.month), float(due.year), float(due.year % 100)}
+    sources = [str(payload.get("invoice_id", "")), str(payload.get("customer", ""))]
+    if kind == "brief":
+        sources.append(json.dumps({k: payload.get(k) for k in ("probability", "reasons",
+                                                                "note_signals")}))
+    for src in sources:
+        for x in _ANY_NUM.findall(src):
+            v = _num(x)
+            if v is not None:
+                allowed.add(v)
+    return allowed
+
+
 def _check_amount(text: str, payload: dict, kind: str) -> bool:
     amount = float(payload["amount"])
-    allowed_text = json.dumps({k: payload.get(k) for k in ("reasons", "note_signals")})
-    allowed = {amount} | {v for v in (_num(x) for x in _MONEY_NUM.findall(allowed_text)) if v is not None}
-    for s in _MONEY_NUM.findall(text):
+    allowed = _allowed_numbers(payload, kind)
+    for s in _ANY_NUM.findall(text):          # any other number fails (T-045, QA T-044 M1)
         v = _num(s)
         if v is None or not any(abs(v - a) < 0.005 for a in allowed):
             return False
@@ -351,7 +394,7 @@ def _check_amount(text: str, payload: dict, kind: str) -> bool:
         return False
     if kind == "draft":
         found = payload["amount_text"] in text or any(
-            abs((_num(s) or -1) - amount) < 0.005 for s in _MONEY_NUM.findall(text))
+            abs((_num(s) or -1) - amount) < 0.005 for s in _ANY_NUM.findall(text))
         if not found:
             return False
     return True
@@ -363,6 +406,8 @@ def _check_due(text: str, payload: dict, kind: str) -> bool:
     for y, m, d in dates:
         if (m, d) != (due.month, due.day) or (y is not None and y != due.year):
             return False
+    if any(d != due.day for d in _ordinal_days(text)):     # "the 23rd" (T-045, QA T-044 M1)
+        return False
     if kind == "draft" and not any(y == due.year for y, _, _ in dates):
         return False
     return True
@@ -371,7 +416,7 @@ def _check_due(text: str, payload: dict, kind: str) -> bool:
 def _check_phrases(text: str, kind: str) -> bool:
     if _BLOCKED_RE.search(text):
         return False
-    return not (kind == "draft" and _BLOCKED_DRAFT_RE.search(text))
+    return not (kind == "draft" and (_BLOCKED_DRAFT_RE.search(text) or _PERCENT_RE.search(text)))
 
 
 def _check_length(text: str, kind: str) -> bool:

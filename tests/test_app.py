@@ -2263,6 +2263,56 @@ def test_t043_each_check_blocks_a_bad_output():
                                                                "$5,000.00"), q, "draft")[1]
 
 
+def test_t045_amount_and_date_checks_read_every_number_and_date():
+    """QA T-044 M1: any number the facts do not allow fails the amount check; every date in any
+    common form must be the due date."""
+    p = _payload()                              # invoice 1002, USD 5,000.00, due March 15, 2020
+    amount, due = A.CHECK_NAMES["amount"], A.CHECK_NAMES["due_date"]
+    for extra in ("A charge of 250 will be added.", "Please also send 99 for the prior period.",
+                  "Please pay within 30 days.", "Call 555 0100.", "USD 5,500"):
+        assert amount in A.check_output(GOOD_DRAFT + "\n" + extra, p, "draft")[1], extra
+    for extra in ("Please pay by 3/20.", "Please pay by the 23rd.", "Please pay by 3/20/2020.",
+                  "Please pay by 2020-03-16.", "Please pay by March 16.", "Due 16th March."):
+        assert due in A.check_output(GOOD_DRAFT + "\n" + extra, p, "draft")[1], extra
+    # the facts allowed: amount in any format, days to due, due date parts, invoice ID, label
+    for ok in ("USD 5000 is the amount.", "That is $5,000 in total.", "It is due in 14 days.",
+               "Due 3/15/2020, that is 2020-03-15, the 15th.", "Please pay by 3/15.",
+               "Due 15 March 2020."):
+        assert A.check_output(GOOD_DRAFT + "\n" + ok, p, "draft")[1] == [], ok
+    # a call brief may repeat the probability and figures of the reasons it was given
+    b = _payload(kind="brief", reasons=["Paid late on 3 of the last 5 invoices"])
+    brief = ("Why it is High risk\n- High risk, 82% chance of late payment.\n- Paid late on 3 of "
+             "the last 5 invoices.\nHistory\n- Paid late recently.\nOpen issues\n- None known.\n"
+             "Talking points\n- Confirm USD 5,000.00 due March 15, 2020.\nWhat to ask for\n- A "
+             "payment date.")
+    assert A.check_output(brief, b, "brief")[1] == []
+    assert amount in A.check_output(brief + "\n- Offer 7 days.", b, "brief")[1]
+
+
+def test_t045_blocked_phrases_cover_fees_interest_recovery_and_the_estimate():
+    """QA T-044 m1."""
+    p = _payload()
+    for extra in ("An administration fee will be added.", "Late fees apply.",
+                  "Charges may apply.", "A surcharge applies.", "A penalty applies.",
+                  "Interest will accrue on the balance.", "Our debt recovery team will call.",
+                  "The account goes to a collection agency.",
+                  "There is a 82% chance this is paid late.", "Customers like you often pay late.",
+                  "The chance of a delay is high.", "82 % of invoices like this one."):
+        assert A.CHECK_NAMES["phrases"] in A.check_output(GOOD_DRAFT + "\n" + extra, p, "draft")[1], extra
+
+
+def test_t045_business_view_log_detail_has_no_model_name():
+    """QA T-044 m2: the model name is shown in IT View only; the stored detail keeps it."""
+    rec = {"time": "2026-12-10T09:00:00", "event_code": "ai_draft_created",
+           "event": "AI draft created", "invoice_id": "1002", "customer": "Customer 0002",
+           "detail": f"draft d1: {A.DEFAULT_MODEL}; tone Friendly; to Insured", "note": ""}
+    it = ACT.log_table([rec], C.IT_VIEW)["Detail"].iloc[0]
+    biz = ACT.log_table([rec], C.BUSINESS_VIEW)["Detail"].iloc[0]
+    assert it == rec["detail"] and A.DEFAULT_MODEL in it
+    assert biz == "draft d1: AI model; tone Friendly; to Insured" and "claude" not in biz
+    assert A.DEFAULT_MODEL in rec["detail"]
+
+
 def test_t043_generate_falls_back_on_no_key_error_timeout_and_blocked(monkeypatch):
     p = _payload()
     r = A.generate("draft", p)                                # no key (env fixture)

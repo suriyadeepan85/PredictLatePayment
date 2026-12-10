@@ -445,8 +445,6 @@ def test_14_4_draft_never_tells_the_customer_about_the_model():
     assert "No blocked phrases" in A.check_output(txt, p, "draft")[1]
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT T-044-M1: a wrong figure with no currency mark and "
-                   "no decimals passes 'Amount matches the invoice'")
 @pytest.mark.parametrize("extra", ["A charge of 250 will be added.",
                                    "Please also send 99 for the prior period."])
 def test_14_4_amount_check_catches_a_bare_wrong_figure(extra):
@@ -454,16 +452,12 @@ def test_14_4_amount_check_catches_a_bare_wrong_figure(extra):
     assert "Amount matches the invoice" in A.check_output(good_text(p) + "\n" + extra, p, "draft")[1]
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT T-044-M1: a wrong due date written as M/D or as a "
-                   "day of the month passes 'Due date matches the invoice'")
 @pytest.mark.parametrize("extra", ["Please pay by 12/23.", "Please pay by the 23rd."])
 def test_14_4_date_check_catches_short_wrong_dates(extra):
     p = _payloads()["USD"]
     assert "Due date matches the invoice" in A.check_output(good_text(p) + "\n" + extra, p, "draft")[1]
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT T-044-m1: fee, interest and debt-recovery threats are "
-                   "not on the blocked list")
 @pytest.mark.parametrize("extra", ["An administration fee will be added.",
                                    "Interest will accrue on the balance.",
                                    "The account will be passed to our debt recovery team."])
@@ -854,8 +848,6 @@ def test_14_5_call_brief_from_actions_worklist_row(env, fake):
     assert S.brief_of(SS(at), ds, inv) == b and at.session_state["ai_calls_used"] == n
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT T-044-m2: Business View action log shows the model "
-                   "name in the Detail column (14.5: model name is IT View only)")
 @real
 def test_14_5_business_view_log_has_no_model_name(env, fake):
     ds = "invoice_set"
