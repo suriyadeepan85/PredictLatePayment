@@ -28,6 +28,7 @@ PAGES = ["Start here", "Today's run", "Invoices", "Actions", "Evidence and chart
 DATASET_KEYS = ("invoice_set", "ibm_set")
 MAX_WRONG_PASSWORDS = 5     # I8: lockout after 5 wrong tries per session
 DRAFT_CAP = 5               # I8: drafts per session
+AI_CALL_CAP = 20            # 14.5 (D-165): AI calls per session, drafts and briefs together
 DEFAULT_CAPACITY = 10       # 3.3 capacity box default
 
 # Spec 12.1 (D-155): the view toggle. Not a run key: switching view or dataset keeps it, and
@@ -70,6 +71,7 @@ def init(state: MutableMapping) -> None:
     state.setdefault("wrong_passwords", 0)
     state.setdefault("page", PAGES[0])
     state.setdefault("drafts_used", 0)
+    state.setdefault("ai_calls_used", 0)
     state.setdefault("capacity", DEFAULT_CAPACITY)
     state.setdefault("selected_invoice", None)
     state.setdefault("current_draft", None)
@@ -181,6 +183,17 @@ def count_draft(state: MutableMapping) -> None:
     state["drafts_used"] = state.get("drafts_used", 0) + 1
 
 
+# ---------------------------------------------------------------- AI calls (14.5, D-165)
+
+def ai_calls_left(state: MutableMapping) -> int:
+    """AI calls left this session (drafts, regenerations and call briefs share the cap)."""
+    return max(AI_CALL_CAP - state.get("ai_calls_used", 0), 0)
+
+
+def count_ai_call(state: MutableMapping) -> None:
+    state["ai_calls_used"] = state.get("ai_calls_used", 0) + 1
+
+
 # ---------------------------------------------------------------- actions (13, D-160, D-031)
 # Session-only follow-up work: drafts approved or rejected, the simulated Outbox, follow-up
 # status per invoice and the action log. Held per dataset under ACTIONS_KEY, which is not a run
@@ -197,6 +210,12 @@ EVENTS = {
     "draft_rejected": "Draft rejected",
     "sent_simulated": "Sent (simulated)",
     "status_set": "Status set",
+    # 14.6 (D-165): AI events. The detail holds the model name or the reason, never AI text.
+    "ai_draft_created": "AI draft created",
+    "ai_draft_regenerated": "AI draft regenerated",
+    "ai_draft_blocked": "AI draft blocked",
+    "ai_unavailable": "AI unavailable",
+    "call_brief_created": "Call brief created",
 }
 LOG_COLUMNS = ("time", "dataset", "event_code", "event", "invoice_id", "customer", "detail", "note")
 MASKED_CUSTOMER = re.compile(r"^Customer \d{4}$")
@@ -275,6 +294,28 @@ def draft_created(state: MutableMapping, dataset: str, draft: dict) -> str:
     log_event(state, dataset, "draft_created", draft["invoice_id"], draft.get("customer"),
               f"draft {draft_id}")
     return draft_id
+
+
+def set_draft_text(state: MutableMapping, dataset: str, draft_id: str, text: str,
+                   source: str) -> dict:
+    """Replace the text of a new (not yet approved or rejected) draft with an AI version that
+    passed the checks (14.1: the AI text replaces only the body and subject shown)."""
+    d = actions_for(state, dataset)["drafts"].get(draft_id)
+    if d is None or d["state"] != "created":
+        raise ActionError("only a new draft can be rewritten")
+    d.update(text=str(text), subject=subject_of(text) or d["subject"], source=str(source))
+    return d
+
+
+def brief_of(state: MutableMapping, dataset: str, invoice_id) -> dict | None:
+    """The call brief made this session for this invoice, if any (14.5). Reading adds nothing."""
+    return (state.get(ACTIONS_KEY, {}).get(dataset, {}).get("briefs") or {}).get(str(invoice_id))
+
+
+def save_brief(state: MutableMapping, dataset: str, invoice_id, brief: dict) -> dict:
+    """Keep a call brief for this session (not a run key: a view switch keeps it)."""
+    actions_for(state, dataset).setdefault("briefs", {})[str(invoice_id)] = dict(brief)
+    return brief
 
 
 def approve_draft(state: MutableMapping, dataset: str, draft_id: str, text: str,

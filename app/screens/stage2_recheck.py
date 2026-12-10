@@ -232,7 +232,8 @@ def _whatif_panel(w: dict | None) -> None:
         st.dataframe(whatif_table(w), hide_index=True, width="stretch")
 
 
-def _draft_panel(row, b: dict | None, signals: dict | None) -> None:
+def _draft_panel(row, b: dict | None, signals: dict | None, facts: dict | None = None) -> None:
+    """``facts``: the masked facts for an AI draft (``D.ai_facts``); None offers the template only."""
     ss = st.session_state
     st.subheader("Reminder draft")
     if b is None:
@@ -260,18 +261,10 @@ def _draft_panel(row, b: dict | None, signals: dict | None) -> None:
         st.info(msg)
     current = ss.get("current_draft")
     if current and current.get("invoice_id") == invoice["invoice_id"]:
-        st.markdown("**Template draft**")
-        for w in current.get("warnings") or []:
-            st.warning(w)
-        st.text_area("Edit the draft", key="draft_text", height=260)
-        st.caption(D.NOTICE)
-        a, c = st.columns(2)
-        a.button("Approve", key="s2_draft_approve", on_click=D._finish_draft, args=("approve",))
-        c.button("Reject", key="s2_draft_discard", on_click=D._finish_draft, args=("discard",))
+        D.current_draft_block(current, "s2_draft", facts)
         return
     if S.drafts_left(ss) <= 0:
         st.button("Draft reminder", key="s2_draft_btn", disabled=True)
         D.blocked(D.CAP_MSG)
         return
-    st.button("Draft reminder", key="s2_draft_btn", on_click=D._make_draft, args=(invoice,))
-    st.caption(D.NOTICE)
+    D.new_draft_buttons("s2_draft", invoice, facts)

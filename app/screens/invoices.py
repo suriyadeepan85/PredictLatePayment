@@ -123,7 +123,9 @@ def _detail_invoice_set(row, data: dict) -> None:
     C.na_box("No notes or dispute data for the invoice set. " + C.NA_REASONS["no_notes"],
              "Notes and the 10-day check")
 
-    D.draft_panel(row)
+    facts = D.ai_facts(row, reasons, None, "invoice_set")
+    D.call_brief_panel(row, facts)
+    D.draft_panel(row, facts)
     D.followup_panel(row)
     with st.expander(C.ORIGINAL_DATES, expanded=False):
         st.markdown(f"- Real posting date: {row['posting_date']:%b %d, %Y}\n"
@@ -241,7 +243,9 @@ def _detail_ibm(row, data: dict) -> None:
 
     b_for_draft = ({"band": row["band"], "label": row["label"], "action": row["action"]}
                    if bs else None)
-    R._draft_panel(row, b_for_draft, signals)
+    facts = D.ai_facts(row, reasons, signals, "ibm_set")
+    D.call_brief_panel(row, facts)
+    R._draft_panel(row, b_for_draft, signals, facts)
     D.followup_panel(row)
     with st.expander(C.ORIGINAL_DATES, expanded=False):
         st.markdown(f"- Real invoice date: {row['invoice_date']:%b %d, %Y}\n"

@@ -12,9 +12,12 @@ import streamlit as st
 
 from app import state as S
 from app.screens import common as C
+from app.screens import invoice_detail as D
 
 SESSION_BANNER = "Kept for this session only. Nothing leaves the app; download the log to keep it."
-OUTBOX_BANNER = "Simulated: nothing leaves the app"
+# 14.6 (D-166): the Outbox banner wording changes; the AI note is added to the page.
+OUTBOX_BANNER = "Simulated: nothing is sent to customers"
+AI_NOTE = "AI drafts are written by an AI service from masked invoice details."
 WORKLIST_HEADING = "Worklist"
 WORKLIST_CAPTION = (f"{C.LABELS['high']} invoices with no follow-up status yet, oldest due date "
                     "first. Open one to draft a reminder or set its status.")
@@ -90,6 +93,7 @@ def render(data: dict, ds: str) -> None:
     acts = S.actions_for(ss, ds)
     st.header("Actions")
     st.info(SESSION_BANNER)
+    st.caption(AI_NOTE)
 
     st.subheader(WORKLIST_HEADING)
     st.caption(WORKLIST_CAPTION)
@@ -109,6 +113,13 @@ def render(data: dict, ds: str) -> None:
                         key="act_pick")
             b.button("Open in Invoices", key="act_open", on_click=_open,
                      args=(ss.get("act_pick") or wl["Invoice ID"].iloc[0],))
+            # 14.5: the call brief for the worklist row picked above.
+            table = C.current_table(ss, data)
+            pick = str(ss.get("act_pick") or wl["Invoice ID"].iloc[0])
+            row = table[table["invoice_id"].astype(str) == pick]
+            if len(row):
+                row = row.iloc[0]
+                D.call_brief_panel(row, D.facts_for(row, ds, data), prefix="act_brief")
 
     st.subheader(OUTBOX_HEADING)
     st.warning(OUTBOX_BANNER)

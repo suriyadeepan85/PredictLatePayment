@@ -165,6 +165,7 @@ def sidebar(data: dict) -> str | None:
     sb.caption(C.STATUS_SCORING)
     sb.caption(C.STATUS_DRAFTS)
     sb.caption(f"Drafts left this session: {S.drafts_left(ss)}")
+    sb.caption(f"AI drafts left this session: {S.ai_calls_left(ss)} of {S.AI_CALL_CAP}")
     if ds is None:
         return None
     sb.divider()
