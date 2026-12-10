@@ -1,6 +1,6 @@
 # Component Spec: Streamlit App, Scoring and Outreach Draft
 
-**Version:** 0.7 (section 14 PROPOSED) · **Date:** December 10, 2026 · **Owner:** Suriyadeepan Narayanasamy · **Builders (D-122):** ML Engineer (scoring, precompute, notebook outputs), App Engineer (screens, state, AppTest), LLM Engineer (drafts)
+**Version:** 0.7 · **Date:** December 10, 2026 · **Owner:** Suriyadeepan Narayanasamy · **Builders (D-122):** ML Engineer (scoring, precompute, notebook outputs), App Engineer (screens, state, AppTest), LLM Engineer (drafts)
 **Status:** Owner decisions D-117 to D-125 and D-155 to D-160 APPROVED; this text PROPOSED until the owner check. Coordinator settlements are cited "coordinator, Nov 28, T-00x"; spec-author proposals are marked "(T-007 proposal)" and listed in section 10.
 
 ## 1. Objective and scope
@@ -292,7 +292,7 @@ Built after the section 12 merge, on its own branch. Session-only: nothing persi
 
 ## 14. Generative AI drafts and call brief (v0.7, D-165, D-166)
 
-Owner request, Dec 10 (text, 7:11 am): build the AI features shown in the Dec 9 mock-up on a new branch. Status: PROPOSED until the owner approves D-165 and D-166. Unchanged: `src/model/predict.py`, `app/precompute.py`, `app/outreach.py`, model bundles, `app/data/`, cut-offs, masking, outcome and leakage rules, the person-approves-every-action rule.
+Owner request, Dec 10 (text, 7:11 am): build the AI features shown in the Dec 9 mock-up on a new branch. Status: APPROVED (owner, Dec 10, D-165, D-166). Unchanged: `src/model/predict.py`, `app/precompute.py`, `app/outreach.py`, model bundles, `app/data/`, cut-offs, masking, outcome and leakage rules, the person-approves-every-action rule.
 
 ### 14.1 Scope
 - **AI draft:** in the invoice-detail draft panel (invoice set and IBM set), an "AI draft" option next to the template draft, for invoices where `app/outreach.py` already allows a draft (High risk with action chase). The existing 5-drafts-per-session limit and refusal rules still apply.
