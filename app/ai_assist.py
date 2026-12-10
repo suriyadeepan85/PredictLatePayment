@@ -24,6 +24,7 @@ import datetime as dt
 import json
 import os
 import re
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Callable, Iterable
 
 from app import outreach
@@ -127,6 +128,14 @@ def amount_text(amount: float, currency: str) -> str:
     return f"{float(amount):,.2f} (currency not stated)"
 
 
+def percent_text(p: float) -> str:
+    """"72%", rounded half up as on screen (common.chance_text); "under 1%" below 0.5%."""
+    p = float(p)
+    if p < 0.005:
+        return "under 1%"
+    return f"{int(Decimal(str(p * 100)).quantize(Decimal('1'), rounding=ROUND_HALF_UP))}%"
+
+
 def _date(value) -> dt.date:
     if isinstance(value, dt.datetime):
         return value.date()
@@ -171,7 +180,7 @@ def build_payload(*, kind: str, customer: str, invoice_id, amount: float, curren
         "due_date_text": date_text(due),
         "days_to_due": (due - _date(today)).days,
         "risk_band": str(band_label),
-        "probability": f"{round(float(probability) * 100)}%",
+        "probability": percent_text(probability),
         "reasons": reason_list,
     }
     if signals:
@@ -224,7 +233,7 @@ SYSTEM_PROMPTS = {
         "customer. "
         + _COMMON_RULES +
         " Use exactly these five section titles, each on its own line followed by short lines "
-        "starting with '- ': 'Why it is at risk', 'History', 'Open issues', 'Talking points', "
+        "starting with '- ': 'Why it is High risk', 'History', 'Open issues', 'Talking points', "
         "'What to ask for'. History comes from the note signals when they are given, otherwise "
         "from the payment-history reasons. Say 'not available' where a fact is missing. Keep it "
         "under 250 words. Talking points are calm and helpful; what to ask for is a payment date "
@@ -414,7 +423,7 @@ def template_brief(payload: dict) -> str:
     sig = payload.get("note_signals") or {}
     raw = {k: sig.get(v) for k, v in SIGNAL_FIELDS.items()}
     lines = [f"Call brief: invoice {payload['invoice_id']} ({payload['customer']})", "",
-             "Why it is at risk",
+             "Why it is High risk",
              f"- {payload['risk_band']}: estimated chance of late payment {payload['probability']}."]
     lines += [f"- {r}" for r in payload.get("reasons") or []] or ["- No reason listed."]
     lines += ["", "History"]

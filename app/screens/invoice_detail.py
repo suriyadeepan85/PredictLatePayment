@@ -252,7 +252,7 @@ BRIEF_AI = "AI call brief"
 BRIEF_TEMPLATE = "Template call brief"
 BRIEF_CAPTION = ("Read-only. Use the copy icon at the top right of the box to copy it. For the "
                  "collector only; never sent to the customer.")
-BRIEF_INTRO = ("A one-page summary to read before a call: why it is at risk, history, open "
+BRIEF_INTRO = ("A one-page summary to read before a call: why it is High risk, history, open "
                "issues, talking points and what to ask for.")
 BADGE_HTML = ('<span style="background:#7C3AED;color:#fff;border-radius:10px;padding:2px 10px;'
               'font-size:0.85em;font-weight:600">{text}</span>')

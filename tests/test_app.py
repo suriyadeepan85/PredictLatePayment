@@ -2133,7 +2133,7 @@ class FakeClient:
         if self.mode == "bad_amount":
             amount = "USD 99,999.00"
         if "brief" in p["task"]:
-            text = (f"Why it is at risk\n- {p['risk_band']}, {p['probability']} chance of late "
+            text = (f"Why it is High risk\n- {p['risk_band']}, {p['probability']} chance of late "
                     f"payment.\nHistory\n- Paid late recently.\nOpen issues\n- None known.\n"
                     f"Talking points\n- Confirm {amount} due {p['due_date_text']}.\n"
                     f"What to ask for\n- A payment date.")
@@ -2186,6 +2186,7 @@ def test_t043_payload_holds_only_14_3_fields():
                       "reasons", "note_signals", "tone", "recipient"}
     assert p["customer"] == "Customer 0002" and p["days_to_due"] == 14
     assert p["probability"] == "82%" and p["amount_text"] == "USD 5,000.00"
+    assert A.percent_text(0.725) == "73%" == C.chance_text(0.725).split(",")[0]   # as on screen
     # S1 to S7 only: "has_invoice_note" is not sent
     assert len(p["note_signals"]) == 9 and not any("note on this invoice" in k.lower()
                                                    for k in p["note_signals"])
@@ -2401,7 +2402,7 @@ def test_t043_call_brief_in_detail_and_from_actions_worklist(monkeypatch):
     at.button(key="brief_btn_1002").click().run()
     assert not at.exception
     b = S.brief_of(_ssd(at), "invoice_set", "1002")
-    assert b["source"] == "ai" and b["text"].startswith("Why it is at risk")
+    assert b["source"] == "ai" and b["text"].startswith("Why it is High risk")
     assert b["text"] in [str(c.value) for c in at.code]       # read-only box with copy icon
     assert D.BRIEF_CAPTION in texts(at)
     assert json.loads(fake.requests[-1]["messages"][0]["content"])["task"] == "call brief for a collector"
