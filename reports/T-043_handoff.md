@@ -161,3 +161,24 @@ Real-data example (IBM set, Actions worklist row): customer "Customer 1467", inv
   - `03160b4` rounding and brief title;
   - plus this handoff.
 - `git push` failed with HTTP 403. The commits are local only and need pushing from a session with write access.
+
+## Fix round 1 (T-045, QA T-044 findings M1, m1, m2)
+
+Date Dec 10, 2026 · fix commit `8925375` · brief `tasks/T-045.md` · Status PROPOSED (for QA re-check).
+
+| Finding | What changed | Where |
+|---|---|---|
+| M1 amount | The amount check now reads every number in the reply. Each must be one the facts allow: the invoice amount in any format ("USD 5,000.00", "$5,000", "5000"), days to due, the due date's day, month and year (also 2-digit year), the digits of the invoice ID and of the masked label. A call brief may also repeat the probability and the figures in the reasons and note signals it was given; a reminder may not. Any other number fails. A rounded amount ("USD 1,235" for 1,234.50) is a different figure and fails. | `app/ai_assist.py` `_allowed_numbers`, `_check_amount` (old `_MONEY_NUM` removed) |
+| M1 date | Dates are read as month name with or without year (either order), ISO, m/d/yyyy, and now m/d with no year ("12/23") and ordinal days alone ("23rd", "the 23rd"). Every date must equal the due date. "a/b" is read month first; day first only when the first number cannot be a month (20/12/2026). | `app/ai_assist.py` `_DATE_MD`, `_DATE_ORD`, `_md`, `_ordinal_days`, `_check_due` |
+| m1 phrases | Blocked in drafts and briefs: fee(s), charge(s/d), charging, surcharge, penalty, interest, accrue, debt, recovery, debt collection, collection agency. Blocked in drafts only: any percentage ("72%", "72 %"), chance, likelihood, odds, percent, pay(s/ing) late. Briefs keep the probability (it is internal, 14.1). | `app/ai_assist.py` `BLOCKED_PATTERNS`, `BLOCKED_IN_DRAFT`, `_PERCENT_RE` |
+| m2 | In Business View the Actions log "Detail" column shows "AI model" in place of the model name; IT View, the stored log and the CSV keep the model name (14.6 audit). | `app/screens/actions.py` `detail_for_view`, `log_table` |
+
+**Stricter on purpose.** A reminder that writes any other number (for example "within 30 days", a phone number or a time) or uses "interest" or "charge" in a harmless sense is now blocked and the template is shown. That is the safe side; the owner check with a real key will show how often it happens.
+
+**Tests.**
+- `tests/test_app.py`: three new tests, lines 2266 to 2315: `test_t045_amount_and_date_checks_read_every_number_and_date`, `test_t045_blocked_phrases_cover_fees_interest_recovery_and_the_estimate`, `test_t045_business_view_log_detail_has_no_model_name`. No existing test line changed.
+- `tests/test_qa_t044.py`: only the 8 `xfail(strict=True)` markers removed (4 decorators of 2 lines each, on `test_14_4_amount_check_catches_a_bare_wrong_figure`, `test_14_4_date_check_catches_short_wrong_dates`, `test_14_4_blocked_list_covers_fee_and_recovery_threats`, `test_14_5_business_view_log_has_no_model_name`). No assertion changed.
+- Full suite `python3 -m pytest -q tests`, no key, fake client only: **408 passed, 0 xfailed, 0 failed** (9 min 48 s). That is 397 before, plus 8 former xfails, plus 3 new.
+- Smoke on real data, both datasets and both views: QA's `test_scores_bands_actions_kpis_cutoffs_identical_to_main`, `test_ai_actions_leave_scores_and_run_log_unchanged` and `test_guarded_files_unchanged_versus_main` pass, and no AppTest run raised. No score, band, action, KPI or cut-off changed; guarded files unchanged.
+
+**Not in this round.** m3 (Copy button versus copy icon) is for the owner.
