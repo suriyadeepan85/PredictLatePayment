@@ -1,9 +1,14 @@
+## Done (Dec 10 to 11)
+- Merged `genai-drafts` to main (a0d3821): AI reminder draft and call brief on Invoice detail, through the Anthropic API with masked fields only, template fallback, code checks, session cap (spec section 14; D-165 to D-168; T-043 to T-046). 410 tests pass; QA Major fixed in round 1, review Major fixed in round 2. Copy icon kept (QA m3).
+- Deploy package v3.2 built from main and smoke-tested in a clean environment (all pages, both datasets, both views, drafts with no key, 0 exceptions).
+
+## Waiting for the owner
+- Upload deploy package v3.2 to the private `late-payment-risk-app` repo; add Streamlit secrets `ANTHROPIC_API_KEY` (and optional `AI_MODEL`); set a monthly spend limit on the key.
+- Check the live app with the real key: model ID works, draft and brief quality, how often the checks block.
+
 ## Done (Nov 30, evening)
 - Merged `ui-dual-lens` to main (1c81f21): dual-lens view (IT default), High/Medium/Low risk labels, IBM score switch, status strip, goal line, Actions page with simulated send (T-039 to T-042; D-155 to D-162). 335 tests pass; QA and review: no Major findings.
 - Deploy package rebuilt from main and smoke-tested in a clean environment (all pages, both datasets, both views, 0 exceptions); owner uploads it to the private `late-payment-risk-app` repo.
-
-## Waiting for the owner
-- Upload deploy package v3.1 to the private `late-payment-risk-app` repo and walk through the live URL on desktop.
 
 ## Done (Dec 1, early)
 - Known limits accepted as A-011 to A-013; reviewer role file updated (D-164).

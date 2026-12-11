@@ -71,3 +71,8 @@ A short, dated summary of each working session (D-106). It gives a fresh session
 - UI build (agents resumed): spec v0.6 and v0.6.1 (sections 12, 13), D-155 to D-162; T-039 and T-040 built, T-041 QA (0 Major), T-042 review (0 Major); fixes for QA m3, m4 and review R-m2; merged to main; deploy package rebuilt and smoke-tested in a clean environment.
 - D-163 chart text "High risk"; D-164 reviewer role file and accepted limits A-011 to A-013; decks and proposal updated to the new labels.
 - Next: owner uploads deploy package v3.1 and checks the live app.
+
+## Dec 10 to 11, 2026
+- Generative AI features (owner request Dec 10): spec v0.7 section 14; D-165, D-166, Q-024 approved; D-167 follow-ups approved; T-043 build, T-044 QA (M1 fixed in T-045), T-046 review (R1 and minors fixed by the coordinator, D-168 approved Dec 11).
+- GitHub push restored Dec 11; branch pushed, merged `--no-ff` to main; deploy package v3.2 rebuilt and smoke-tested.
+- Next: owner uploads v3.2, adds the API key secret and a spend limit, checks AI drafts on the live app.
