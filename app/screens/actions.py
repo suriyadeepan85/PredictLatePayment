@@ -7,14 +7,20 @@ read from today's run (``C.current_table``); this page never scores.
 """
 from __future__ import annotations
 
+import re
+
 import pandas as pd
 import streamlit as st
 
+from app import ai_assist as A
 from app import state as S
 from app.screens import common as C
+from app.screens import invoice_detail as D
 
-SESSION_BANNER = "Kept for this session only. Nothing leaves the app; download the log to keep it."
-OUTBOX_BANNER = "Simulated: nothing leaves the app"
+SESSION_BANNER = "Kept for this session only. Nothing is sent to customers; download the log to keep it."
+# 14.6 (D-166): the Outbox banner wording changes; the AI note is added to the page.
+OUTBOX_BANNER = "Simulated: nothing is sent to customers"
+AI_NOTE = "AI drafts are written by an AI service from masked invoice details."
 WORKLIST_HEADING = "Worklist"
 WORKLIST_CAPTION = (f"{C.LABELS['high']} invoices with no follow-up status yet, oldest due date "
                     "first. Open one to draft a reminder or set its status.")
@@ -62,13 +68,31 @@ def outbox_table(items: list[dict]) -> pd.DataFrame:
                         columns=["Invoice ID", "Customer", "Time", "Subject"])
 
 
+# 14.5 (QA T-044 m2): the model name is IT View only. Business View shows this plain word in the
+# log's Detail column; the stored log and the CSV keep the model name (14.6 audit).
+MODEL_PLAIN = "AI model"
+_MODEL_ID = re.compile(r"\bclaude-[\w.-]*\w")
+
+
+def detail_for_view(detail: str, view: str = C.DEFAULT_VIEW) -> str:
+    """The log detail as the view shows it: unchanged in IT View, without the model name in
+    Business View."""
+    text = str(detail)
+    if view != C.BUSINESS_VIEW:
+        return text
+    for name in sorted({A.model_name(), A.DEFAULT_MODEL}, key=len, reverse=True):
+        if name:
+            text = text.replace(name, MODEL_PLAIN)
+    return _MODEL_ID.sub(MODEL_PLAIN, text)
+
+
 def log_table(log: list[dict], view: str = C.DEFAULT_VIEW) -> pd.DataFrame:
     ev = EVENT_COLUMN.get(view, "event_code")
     return pd.DataFrame({"Time": [r["time"].replace("T", " ") for r in log],
                          "Event": [r[ev] for r in log],
                          "Invoice ID": [r["invoice_id"] for r in log],
                          "Customer": [r["customer"] for r in log],
-                         "Detail": [r["detail"] for r in log],
+                         "Detail": [detail_for_view(r["detail"], view) for r in log],
                          "Note": [r["note"] for r in log]},
                         columns=["Time", "Event", "Invoice ID", "Customer", "Detail", "Note"])
 
@@ -90,6 +114,7 @@ def render(data: dict, ds: str) -> None:
     acts = S.actions_for(ss, ds)
     st.header("Actions")
     st.info(SESSION_BANNER)
+    st.caption(AI_NOTE)
 
     st.subheader(WORKLIST_HEADING)
     st.caption(WORKLIST_CAPTION)
@@ -109,6 +134,13 @@ def render(data: dict, ds: str) -> None:
                         key="act_pick")
             b.button("Open in Invoices", key="act_open", on_click=_open,
                      args=(ss.get("act_pick") or wl["Invoice ID"].iloc[0],))
+            # 14.5: the call brief for the worklist row picked above.
+            table = C.current_table(ss, data)
+            pick = str(ss.get("act_pick") or wl["Invoice ID"].iloc[0])
+            row = table[table["invoice_id"].astype(str) == pick]
+            if len(row):
+                row = row.iloc[0]
+                D.call_brief_panel(row, D.facts_for(row, ds, data), prefix="act_brief")
 
     st.subheader(OUTBOX_HEADING)
     st.warning(OUTBOX_BANNER)

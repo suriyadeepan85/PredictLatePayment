@@ -787,7 +787,7 @@ def test_13_actions_page_order_and_banners(env):
     at = fresh("invoice_set")
     goto(at, "Actions")
     t = _texts(at)
-    assert "Simulated: nothing leaves the app" in t
+    assert "Simulated: nothing is sent to customers" in t
     assert ACT.DOWNLOAD_LABEL == "Download action log (CSV)"
     assert [e for e in at.get("download_button")]
 

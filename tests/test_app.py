@@ -51,6 +51,12 @@ def env(monkeypatch, data_dir, tmp_path):
     monkeypatch.setenv("EVALUATION_METRICS_PATH", str(tmp_path / "evaluation" / "metrics.json"))
     monkeypatch.setitem(sys.modules, "src.model.predict", fake_predict)
     fake_predict.CALLS.clear()
+    # T-043: no test reaches the AI service. No key, and no client unless a test injects one.
+    from app import ai_assist
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("AI_MODEL", raising=False)
+    monkeypatch.setattr(ai_assist, "CLIENT_FACTORY", None)
+    monkeypatch.setattr(ai_assist, "get_api_key", lambda: None)
     return tmp_path
 
 
@@ -328,7 +334,7 @@ def test_a10_no_password_set(monkeypatch):
 def test_a11_smoke_every_page_both_datasets_and_go_buttons():
     at = login(new_app())
     assert "Scoring: live, in-app model" in [c.value for c in at.sidebar.caption]
-    assert "Drafts: template" in [c.value for c in at.sidebar.caption]
+    assert "Drafts: template or AI" in [c.value for c in at.sidebar.caption]
     # no pages before the lock; the view toggle (12.1) is the only other radio
     assert [r.key for r in at.radio] == ["ds_choice", "view_choice"]
     assert at.radio(key="ds_choice").options == [C.DATASET_NAMES[k] for k in S.DATASET_KEYS]
@@ -2098,3 +2104,448 @@ def test_t041_m4_csv_neutralises_formulas():
     assert S._csv_safe("+1") == "'+1" and S._csv_safe("@x") == "'@x"
     assert S._csv_safe("Customer 0001") == "Customer 0001"
     assert S._csv_safe(42) == 42
+
+
+# ================================================================ T-043: AI drafts and call brief (14)
+
+import types  # noqa: E402
+
+from app import ai_assist as A  # noqa: E402
+
+
+class FakeClient:
+    """TEST DOUBLE for the Anthropic client: records each request and answers from the payload it
+    was sent, so no test touches the network. ``mode``: good, bad_amount, threat, error, timeout."""
+
+    def __init__(self, mode: str = "good"):
+        self.mode = mode
+        self.requests: list[dict] = []
+        self.messages = self
+
+    def create(self, **kw):
+        self.requests.append(kw)
+        if self.mode == "error":
+            raise RuntimeError("service error")
+        if self.mode == "timeout":
+            raise TimeoutError("timed out")
+        p = json.loads(kw["messages"][0]["content"])
+        amount = p["amount_text"]
+        if self.mode == "bad_amount":
+            amount = "USD 99,999.00"
+        if "brief" in p["task"]:
+            text = (f"Why it is High risk\n- {p['risk_band']}, {p['probability']} chance of late "
+                    f"payment.\nHistory\n- Paid late recently.\nOpen issues\n- None known.\n"
+                    f"Talking points\n- Confirm {amount} due {p['due_date_text']}.\n"
+                    f"What to ask for\n- A payment date.")
+        else:
+            text = (f"Subject: Invoice {p['invoice_id']} reminder\n\nHello {p['customer']} team,\n\n"
+                    f"A quick note that invoice {p['invoice_id']} for {amount} is due on "
+                    f"{p['due_date_text']}. If anything needs a second look, just reply.\n\n"
+                    f"Kind regards,\nAccounts Receivable team")
+            if self.mode == "threat":
+                text += "\nOtherwise we will take legal action."
+        return types.SimpleNamespace(content=[types.SimpleNamespace(type="text", text=text)])
+
+
+def _with_client(monkeypatch, mode="good") -> FakeClient:
+    fake = FakeClient(mode)
+    monkeypatch.setattr(A, "CLIENT_FACTORY", lambda: fake)
+    return fake
+
+
+def _payload(**kw) -> dict:
+    base = dict(kind="draft", customer="Customer 0002", invoice_id="1002", amount=5000.0,
+                currency="USD", due_date="2020-03-15", today="2020-03-01",
+                band_label="High risk", probability=0.82,
+                reasons=["Paid late recently", "Large amount"], signals=None)
+    base.update(kw)
+    return A.build_payload(**base)
+
+
+GOOD_DRAFT = ("Subject: Invoice 1002 reminder\n\nHello Customer 0002 team,\n\nA quick note that "
+              "invoice 1002 for USD 5,000.00 is due on March 15, 2020. If anything needs a second "
+              "look, just reply.\n\nKind regards,\nAccounts Receivable team")
+
+
+def _ai_draft(at: AppTest, ds: str) -> AppTest:
+    key = "draft" if ds == "invoice_set" else "s2_draft"
+    at.button(key=f"{key}_ai_btn").click().run()
+    assert not at.exception, at.exception
+    return at
+
+
+def _codes(at, ds):
+    return [r["event_code"] for r in S.log_newest_first(_ssd(at), ds)]
+
+
+def test_t043_payload_holds_only_14_3_fields():
+    p = _payload(signals=fake_predict.SIGNALS["2001"], kind="brief", tone="Firm", recipient="Broker")
+    assert set(p) <= set(A.PAYLOAD_FIELDS)
+    assert set(p) == {"task", "customer", "invoice_id", "amount", "currency", "amount_text",
+                      "due_date", "due_date_text", "days_to_due", "risk_band", "probability",
+                      "reasons", "note_signals", "tone", "recipient"}
+    assert p["customer"] == "Customer 0002" and p["days_to_due"] == 14
+    assert p["probability"] == "82%" and p["amount_text"] == "USD 5,000.00"
+    assert A.percent_text(0.725) == "73%" == C.chance_text(0.725).split(",")[0]   # as on screen
+    # S1 to S7 only: "has_invoice_note" is not sent
+    assert len(p["note_signals"]) == 9 and not any("note on this invoice" in k.lower()
+                                                   for k in p["note_signals"])
+    assert p["tone"] == "Firm" and p["recipient"] == "Broker"
+    # unmasked labels, names in reasons and unknown options are refused before any call
+    with pytest.raises(A.PayloadError):
+        _payload(customer="Acme Trading Ltd")
+    with pytest.raises(A.PayloadError):
+        _payload(reasons=["Account of Acme Trading Ltd"])
+    with pytest.raises(A.PayloadError):
+        _payload(reasons=["key " + "k" * 16], names=("k" * 16,))
+    with pytest.raises(A.PayloadError):
+        _payload(tone="Angry")
+    with pytest.raises(A.PayloadError):
+        _payload(reasons=["Also Customer 0003"])
+
+
+def test_t043_payload_sent_is_what_the_ai_saw_and_has_no_key_name_or_note(monkeypatch):
+    fake = _with_client(monkeypatch)
+    at = _ai_draft(detail("ibm_set", "2001"), "ibm_set")
+    assert len(fake.requests) == 1
+    req = fake.requests[0]
+    sent = req["messages"][0]["content"]
+    assert req["model"] == A.DEFAULT_MODEL and req["timeout"] == A.TIMEOUT_S
+    payload = json.loads(sent)
+    assert set(payload) <= set(A.PAYLOAD_FIELDS)
+    row = C.current_table(at.session_state, data()).set_index("invoice_id").loc["2001"]
+    assert payload["customer"] == row["customer"] and re.match(r"^Customer \d{4}$", payload["customer"])
+    assert payload["currency"] == "not stated" and payload["invoice_id"] == "2001"
+    shown = [str(c.value) for c in at.code]
+    assert sent in shown                                     # "What the AI saw" = exactly sent
+    assert A.SAW_HEADING in [e.label for e in at.expander]
+    everything = sent + req["system"]
+    for n in sum(fake_predict.NOTES.values(), []):
+        assert n["note_text"] not in everything              # never raw note text
+    for k in ("k" * 16, "a" * 16, "c" * 16, "b" * 16):
+        assert k not in everything                           # never a customer key
+    assert "customer_key" not in everything and "note_text" not in everything
+
+
+def test_t043_each_check_blocks_a_bad_output():
+    p = _payload()
+    passed, failed = A.check_output(GOOD_DRAFT, p, "draft")
+    assert failed == [] and passed == list(A.CHECK_NAMES.values())
+    bad = {
+        "masked": [GOOD_DRAFT.replace("Customer 0002", "Acme Trading Ltd"),
+                   GOOD_DRAFT.replace("Hello Customer 0002", "Hello Customer 0099"),
+                   GOOD_DRAFT + "\nCopy to " + "k" * 16],
+        "amount": [GOOD_DRAFT.replace("5,000.00", "5,500.00"),
+                   GOOD_DRAFT.replace("USD 5,000.00", "CAD 5,000.00"),
+                   GOOD_DRAFT.replace(" for USD 5,000.00", "")],
+        "due_date": [GOOD_DRAFT.replace("March 15, 2020", "March 20, 2020"),
+                     GOOD_DRAFT.replace("March 15, 2020", "2020-04-15"),
+                     GOOD_DRAFT.replace(" is due on March 15, 2020", "")],
+        "phrases": [GOOD_DRAFT + "\nWe may take legal action.",
+                    GOOD_DRAFT + "\nYour policy may be cancelled.",
+                    GOOD_DRAFT + "\nPlease confirm your bank account number.",
+                    GOOD_DRAFT + "\nOur model rates you high risk."],
+        "length": ["Subject: x\nHi", GOOD_DRAFT + " word" * 300,
+                   GOOD_DRAFT.replace("Subject: Invoice 1002 reminder\n\n", "")],
+        "plain": [GOOD_DRAFT.replace("A quick note", "**A quick note**"),
+                  GOOD_DRAFT + "\nSee https://example.com",
+                  GOOD_DRAFT + "\n# Heading", GOOD_DRAFT + "\nWrite to ar@example.com"],
+    }
+    for check, texts_ in bad.items():
+        for t in texts_:
+            passed, failed = A.check_output(t, p, "draft", names=("k" * 16,))
+            assert A.CHECK_NAMES[check] in failed, (check, t, failed)
+    # currency not stated: naming a currency is refused
+    q = _payload(currency="not stated")
+    t = GOOD_DRAFT.replace("USD 5,000.00", "5,000.00 (currency not stated)")
+    assert A.check_output(t, q, "draft")[1] == []
+    assert A.CHECK_NAMES["amount"] in A.check_output(t.replace("5,000.00 (currency not stated)",
+                                                               "$5,000.00"), q, "draft")[1]
+
+
+def test_t045_amount_and_date_checks_read_every_number_and_date():
+    """QA T-044 M1: any number the facts do not allow fails the amount check; every date in any
+    common form must be the due date."""
+    p = _payload()                              # invoice 1002, USD 5,000.00, due March 15, 2020
+    amount, due = A.CHECK_NAMES["amount"], A.CHECK_NAMES["due_date"]
+    for extra in ("A charge of 250 will be added.", "Please also send 99 for the prior period.",
+                  "Please pay within 30 days.", "Call 555 0100.", "USD 5,500"):
+        assert amount in A.check_output(GOOD_DRAFT + "\n" + extra, p, "draft")[1], extra
+    for extra in ("Please pay by 3/20.", "Please pay by the 23rd.", "Please pay by 3/20/2020.",
+                  "Please pay by 2020-03-16.", "Please pay by March 16.", "Due 16th March."):
+        assert due in A.check_output(GOOD_DRAFT + "\n" + extra, p, "draft")[1], extra
+    # the facts allowed: amount in any format, days to due, due date parts, invoice ID, label
+    for ok in ("USD 5000 is the amount.", "That is $5,000 in total.", "It is due in 14 days.",
+               "Due 3/15/2020, that is 2020-03-15, the 15th.", "Please pay by 3/15.",
+               "Due 15 March 2020."):
+        assert A.check_output(GOOD_DRAFT + "\n" + ok, p, "draft")[1] == [], ok
+    # a call brief may repeat the probability and figures of the reasons it was given
+    b = _payload(kind="brief", reasons=["Paid late on 3 of the last 5 invoices"])
+    brief = ("Why it is High risk\n- High risk, 82% chance of late payment.\n- Paid late on 3 of "
+             "the last 5 invoices.\nHistory\n- Paid late recently.\nOpen issues\n- None known.\n"
+             "Talking points\n- Confirm USD 5,000.00 due March 15, 2020.\nWhat to ask for\n- A "
+             "payment date.")
+    assert A.check_output(brief, b, "brief")[1] == []
+    assert amount in A.check_output(brief + "\n- Offer 7 days.", b, "brief")[1]
+
+
+def test_t045_blocked_phrases_cover_fees_interest_recovery_and_the_estimate():
+    """QA T-044 m1."""
+    p = _payload()
+    for extra in ("An administration fee will be added.", "Late fees apply.",
+                  "Charges may apply.", "A surcharge applies.", "A penalty applies.",
+                  "Interest will accrue on the balance.", "Our debt recovery team will call.",
+                  "The account goes to a collection agency.",
+                  "There is a 82% chance this is paid late.", "Customers like you often pay late.",
+                  "The chance of a delay is high.", "82 % of invoices like this one."):
+        assert A.CHECK_NAMES["phrases"] in A.check_output(GOOD_DRAFT + "\n" + extra, p, "draft")[1], extra
+
+
+def test_t045_business_view_log_detail_has_no_model_name():
+    """QA T-044 m2: the model name is shown in IT View only; the stored detail keeps it."""
+    rec = {"time": "2026-12-10T09:00:00", "event_code": "ai_draft_created",
+           "event": "AI draft created", "invoice_id": "1002", "customer": "Customer 0002",
+           "detail": f"draft d1: {A.DEFAULT_MODEL}; tone Friendly; to Insured", "note": ""}
+    it = ACT.log_table([rec], C.IT_VIEW)["Detail"].iloc[0]
+    biz = ACT.log_table([rec], C.BUSINESS_VIEW)["Detail"].iloc[0]
+    assert it == rec["detail"] and A.DEFAULT_MODEL in it
+    assert biz == "draft d1: AI model; tone Friendly; to Insured" and "claude" not in biz
+    assert A.DEFAULT_MODEL in rec["detail"]
+
+
+def test_t043_generate_falls_back_on_no_key_error_timeout_and_blocked(monkeypatch):
+    p = _payload()
+    r = A.generate("draft", p)                                # no key (env fixture)
+    assert (r["source"], r["status"], r["called"], r["message"]) == (
+        "template", "unavailable", False, A.MSG_UNAVAILABLE) and r["text"] is None
+    for mode in ("error", "timeout"):
+        r = A.generate("draft", p, client=FakeClient(mode))
+        assert (r["source"], r["status"], r["called"]) == ("template", "unavailable", True), mode
+    import anthropic
+
+    class Timeouts(FakeClient):
+        def create(self, **kw):           # the SDK's own timeout error, built without a request
+            raise anthropic.APITimeoutError.__new__(anthropic.APITimeoutError)
+    r = A.generate("draft", p, client=Timeouts())
+    assert r["source"] == "template" and r["error"] == "APITimeoutError"
+    r = A.generate("draft", p, client=FakeClient("threat"))
+    assert (r["status"], r["message"]) == ("blocked", A.MSG_BLOCKED)
+    assert A.CHECK_NAMES["phrases"] in r["checks_failed"] and r["text"] is None
+    r = A.generate("draft", p, client=FakeClient("good"))
+    assert r["source"] == "ai" and r["checks_failed"] == [] and r["text"].startswith("Subject:")
+    # a broken client factory is still a template, never an exception
+    monkeypatch.setattr(A, "CLIENT_FACTORY", lambda: 1 / 0)
+    assert A.generate("draft", p)["source"] == "template"
+
+
+def test_t043_real_client_is_built_with_timeout_and_no_retries(monkeypatch):
+    """No call is made: only the client object is built from a dummy key."""
+    monkeypatch.setattr(A, "get_api_key", lambda: "dummy-not-a-key")
+    c = A.make_client()
+    assert c is not None and c.timeout == A.TIMEOUT_S and c.max_retries == 0
+    monkeypatch.setenv("AI_MODEL", "some-other-model")
+    assert A.model_name() == "some-other-model"
+
+
+def test_t043_no_key_shows_template_with_notice_and_logs_event():
+    for ds, inv in (("invoice_set", "1002"), ("ibm_set", "2001")):
+        at = _ai_draft(detail(ds, inv), ds)
+        cur = at.session_state["current_draft"]
+        assert cur["source"] == "template" and at.session_state["draft_text"].startswith(
+            f"Subject: Friendly reminder: invoice {inv}")
+        assert A.MSG_UNAVAILABLE in [str(w.value) for w in at.warning]
+        assert "**Template draft**" in [str(m.value) for m in at.markdown]
+        assert _codes(at, ds) == ["ai_unavailable", "draft_created"]
+        assert at.session_state["ai_calls_used"] == 0           # no call was made
+        assert at.session_state["drafts_used"] == 1             # the 5-draft rule still counts
+        at.button(key=("draft" if ds == "invoice_set" else "s2_draft") + "_approve").click().run()
+        assert not at.exception and _acts(at, ds)["drafts"]["d1"]["state"] == "approved"
+
+
+def test_t043_ai_draft_badge_panels_regenerate_and_events(monkeypatch):
+    fake = _with_client(monkeypatch)
+    for ds, inv in (("invoice_set", "1002"), ("ibm_set", "2001")):
+        fake.requests.clear()
+        at = _ai_draft(detail(ds, inv), ds)
+        cur = at.session_state["current_draft"]
+        assert cur["source"] == "ai" and at.session_state["draft_text"].startswith(
+            f"Subject: Invoice {inv} reminder")
+        t = texts(at)
+        assert A.BADGE in t and A.GENERATED_BY in t
+        labels = [e.label for e in at.expander]
+        assert A.SAW_HEADING in labels and A.CHECKS_HEADING in labels
+        assert all(f"{c}: passed" in t for c in A.CHECK_NAMES.values())
+        assert f"Model: {A.DEFAULT_MODEL} · {A.MASKED_ONLY}" in t       # IT View
+        assert [s.label for s in at.selectbox if s.key in ("ai_tone", "ai_recipient")] == [
+            "Tone", "Send to"]
+        at.selectbox(key="ai_tone").set_value("Firm").run()
+        at.selectbox(key="ai_recipient").set_value("Broker").run()
+        prefix = "draft" if ds == "invoice_set" else "s2_draft"
+        at.button(key=f"{prefix}_regen").click().run()
+        assert not at.exception
+        sent = json.loads(fake.requests[-1]["messages"][0]["content"])
+        assert (sent["tone"], sent["recipient"]) == ("Firm", "Broker")
+        assert _codes(at, ds) == ["ai_draft_regenerated", "ai_draft_created", "draft_created"]
+        log = S.log_newest_first(_ssd(at), ds)
+        assert A.DEFAULT_MODEL in log[1]["detail"] and A.DEFAULT_MODEL in log[0]["detail"]
+        assert at.session_state["ai_calls_used"] == 2 and at.session_state["drafts_used"] == 1
+        assert f"AI drafts left this session: 18 of {S.AI_CALL_CAP}" in [
+            c.value for c in at.sidebar.caption]
+        # approval, send (simulated) and the Outbox flow are unchanged; the AI subject is used
+        at.button(key=f"{prefix}_approve").click().run()
+        at.button(key="draft_send").click().run()
+        assert _acts(at, ds)["outbox"][0]["subject"] == f"Invoice {inv} reminder"
+        # the AI text never goes into the action log or its CSV
+        csv_text = S.log_csv(_ssd(at), ds)
+        assert "A quick note" not in csv_text and A.DEFAULT_MODEL in csv_text
+
+
+def test_t043_blocked_ai_draft_shows_template_and_logs(monkeypatch):
+    _with_client(monkeypatch, "bad_amount")
+    at = _ai_draft(detail("invoice_set", "1002"), "invoice_set")
+    assert at.session_state["current_draft"]["source"] == "template"
+    assert "99,999" not in at.session_state["draft_text"]
+    w = [str(x.value) for x in at.warning]
+    assert any(x.startswith(A.MSG_BLOCKED) and A.CHECK_NAMES["amount"] in x for x in w)
+    assert _codes(at, "invoice_set") == ["ai_draft_blocked", "draft_created"]
+    assert at.session_state["ai_calls_used"] == 1
+    t = texts(at)
+    assert f"{A.CHECK_NAMES['amount']}: failed, so the AI text was not shown" in t
+    # a failed regenerate after a good draft goes back to the template text
+    fake = _with_client(monkeypatch, "good")
+    at.button(key="draft_regen").click().run()
+    assert at.session_state["current_draft"]["source"] == "ai"
+    fake.mode = "error"
+    at.button(key="draft_regen").click().run()
+    assert at.session_state["current_draft"]["source"] == "template"
+    assert at.session_state["draft_text"].startswith("Subject: Friendly reminder")
+    assert A.MSG_UNAVAILABLE in [str(x.value) for x in at.warning]
+    assert _codes(at, "invoice_set")[0] == "ai_unavailable"
+
+
+def test_t043_session_cap_of_20_ai_calls(monkeypatch):
+    fake = _with_client(monkeypatch)
+    assert A.generate("draft", _payload(), calls_left=0, client=fake)["status"] == "cap"
+    assert fake.requests == []                                 # no call at the cap
+    at = detail("invoice_set", "1002")
+    at.session_state["ai_calls_used"] = S.AI_CALL_CAP - 1
+    at.run()
+    at = _ai_draft(at, "invoice_set")
+    assert at.session_state["ai_calls_used"] == S.AI_CALL_CAP and len(fake.requests) == 1
+    assert at.button(key="draft_regen").disabled
+    assert D.AI_CAP_MSG in texts(at)
+    assert f"AI drafts left this session: 0 of {S.AI_CALL_CAP}" in [c.value for c in at.sidebar.caption]
+    # a call brief at the cap is a template brief and makes no call
+    at.button(key="brief_btn_1002").click().run()
+    assert not at.exception and len(fake.requests) == 1
+    assert S.brief_of(_ssd(at), "invoice_set", "1002")["source"] == "template"
+    # the next draft: the AI button is disabled, the template draft is still offered
+    at.button(key="draft_approve").click().run()
+    assert at.button(key="draft_ai_btn").disabled and not at.button(key="draft_btn").disabled
+
+
+def test_t043_call_brief_in_detail_and_from_actions_worklist(monkeypatch):
+    fake = _with_client(monkeypatch)
+    at = detail("invoice_set", "1002")
+    labels = [e.label for e in at.expander]
+    assert f"{D.BRIEF_HEADING}: invoice 1002" in labels
+    at.button(key="brief_btn_1002").click().run()
+    assert not at.exception
+    b = S.brief_of(_ssd(at), "invoice_set", "1002")
+    assert b["source"] == "ai" and b["text"].startswith("Why it is High risk")
+    assert b["text"] in [str(c.value) for c in at.code]       # read-only box with copy icon
+    assert D.BRIEF_CAPTION in texts(at)
+    assert json.loads(fake.requests[-1]["messages"][0]["content"])["task"] == "call brief for a collector"
+    assert _codes(at, "invoice_set")[0] == "call_brief_created"
+    # not offered for an invoice that is not High risk
+    low = [i for i in at.selectbox(key="inv_pick").options
+           if str(C.current_table(at.session_state, data())
+                  .set_index("invoice_id").loc[i, "label"]) != C.LABELS["high"]]
+    if low:
+        at = pick(at, low[0])
+        assert not [e for e in at.expander if str(e.label).startswith(D.BRIEF_HEADING)]
+    # from the Actions worklist (IBM set, no key: template brief)
+    monkeypatch.setattr(A, "CLIENT_FACTORY", None)
+    at = app_for("ibm_set", run=True, page="Actions")
+    pick_id = at.selectbox(key="act_pick").value
+    at.button(key=f"act_brief_btn_{pick_id}").click().run()
+    assert not at.exception
+    b = S.brief_of(_ssd(at), "ibm_set", pick_id)
+    assert b["source"] == "template" and "What to ask for" in b["text"]
+    assert _codes(at, "ibm_set") == ["call_brief_created", "ai_unavailable"]
+    assert A.MSG_UNAVAILABLE in [str(w.value) for w in at.warning]
+
+
+def test_t043_actions_banner_and_ai_note():
+    at = app_for("invoice_set", run=True, page="Actions")
+    assert ACT.OUTBOX_BANNER == "Simulated: nothing is sent to customers"
+    assert ACT.OUTBOX_BANNER in [str(w.value) for w in at.warning]
+    assert ACT.AI_NOTE == "AI drafts are written by an AI service from masked invoice details."
+    assert ACT.AI_NOTE in [str(c.value) for c in at.caption]
+
+
+def test_t043_view_switch_keeps_drafts_briefs_and_log_and_business_wording(monkeypatch):
+    _with_client(monkeypatch)
+    at = _ai_draft(detail("invoice_set", "1002"), "invoice_set")
+    at.button(key="brief_btn_1002").click().run()
+    keep = (json.dumps(at.session_state["actions"], default=str, sort_keys=True),
+            at.session_state["draft_text"], at.session_state["ai_calls_used"])
+    at = _set_view(at, "Business View")
+    t = texts(at)
+    assert D.SAW_BUSINESS in t and A.MASKED_ONLY not in t and A.DEFAULT_MODEL not in t
+    at = _set_view(at, "IT View")
+    assert (json.dumps(at.session_state["actions"], default=str, sort_keys=True),
+            at.session_state["draft_text"], at.session_state["ai_calls_used"]) == keep
+
+
+def test_t043_ai_never_changes_a_score_band_action_or_kpi(monkeypatch):
+    _with_client(monkeypatch)
+    def scores(at):
+        snap = _snapshot(at)
+        return {k: v for k, v in snap.items() if k not in ("drafts_used", "current_draft", "page")}
+    for ds, inv in (("invoice_set", "1002"), ("ibm_set", "2001")):
+        at = go(app_for(ds, run=True), "Today's run")
+        k0 = _metrics(at)
+        at = pick(go(at, "Invoices"), inv)
+        before = scores(at)
+        at = _ai_draft(at, ds)
+        at.button(key=f"brief_btn_{inv}").click().run()
+        at.button(key=("draft" if ds == "invoice_set" else "s2_draft") + "_regen").click().run()
+        assert at.session_state["ai_calls_used"] == 3
+        assert scores(at) == before, ds
+        at = go(at, "Today's run")
+        assert _metrics(at) == k0, ds
+        at = _set_view(at, "Business View")
+        at = _set_view(at, "IT View")
+        assert _metrics(at) == k0 and scores(at) == before
+
+
+def test_t043_only_ai_assist_holds_network_code():
+    pat = re.compile(r"^\s*(import|from)\s+(anthropic|httpx|requests|socket|urllib|http)\b", re.M)
+    for p in [ROOT / "app" / "state.py", ROOT / "app" / "streamlit_app.py",
+              *sorted((ROOT / "app" / "screens").glob("*.py"))]:
+        assert not pat.search(p.read_text(encoding="utf-8")), p.name
+    src = (ROOT / "app" / "ai_assist.py").read_text(encoding="utf-8")
+    assert "import anthropic" in src and "max_retries=0" in src
+    assert "anthropic" in (ROOT / "requirements.txt").read_text()
+
+
+def test_t047_brief_may_repeat_a_sent_dispute_reason_but_not_add_threats():
+    import app.ai_assist as A
+    payload = {"note_signals": {"Dispute reason": "duplicate charge"}, "reasons": ["Paid late on 3 of last 4 invoices"]}
+    ok = "Open issue: the customer disputes a duplicate charge on this invoice. Ask for details."
+    assert A._check_phrases(A._strip_given_facts(ok, payload, "brief"), "brief")
+    bad = ok + " A late charge will be added."
+    assert not A._check_phrases(A._strip_given_facts(bad, payload, "brief"), "brief")
+
+
+def test_t047_api_key_read_from_streamlit_secrets(monkeypatch):
+    import app.ai_assist as A, streamlit as st
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    class Sec(dict):
+        pass
+    monkeypatch.setattr(st, "secrets", Sec(ANTHROPIC_API_KEY=" sk-test "), raising=False)
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("ai_assist_fresh", str(ROOT / "app" / "ai_assist.py"))
+    fresh = importlib.util.module_from_spec(spec); spec.loader.exec_module(fresh)
+    assert fresh.get_api_key() == "sk-test"      # the real loader, not the autouse stub
