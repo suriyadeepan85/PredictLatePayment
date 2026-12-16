@@ -1,40 +1,57 @@
-# Demo script: Late Payment Risk (5 minutes, live app)
+# Demo script: Late Payment Risk (4 minutes, deck plus live app)
 
-Before you start: open the Streamlit link, enter the password, keep the sidebar visible. Figures are from the one-time test-set evaluation (D-143) unless marked otherwise. Prepared answers for questions: `docs/demo_script_notes.md`.
+Slot: 4 minutes presenting, then 2 minutes of questions. Present from the full deck (`docs/presentation/late_payment_full.pptx`), but show only slides 3, 4, 12, 5 and 33. Every other slide is a backup for questions. Numbers below were checked in the app on Dec 16, 2026.
 
-## 0:00 to 0:30 · The problem (no clicks)
-"Billing teams find out an invoice is late after the due date, when dunning starts. By then the cash is already late. We predict which invoices will be paid late, explain why, and tell the team who to contact first, on the day the invoice is created and again ten days before it is due."
+## Before the slot (15 minutes ahead)
+1. Open the live app, enter the password, then in the sidebar pick **10-day check: the IBM set** and click **Lock**.
+2. Go to **Today's run** and click **Run today's batch**. Then go to **Invoices** and open invoice **8401420623** once, so everything is warm. Leave this tab open.
+3. Set browser zoom to 80 to 90% so the invoice detail fits the screen. Keep IT View.
+4. Open the deck in a second window. Share the whole screen, not a single window, so you can switch between deck and app without re-sharing.
+5. Have the backup recording ready to play if the app does not load.
 
-## 0:30 to 1:00 · Lock a dataset (sidebar)
-Click **Invoice-day check: the invoice set**, then **Lock**.
-"Everything you see now comes from one dataset: 50,000 public invoices. The model learned from invoices paid before October 2019. These open invoices are new to it." Point at the banner "Showing: the invoice set" and the timeline on Start here.
+## 0:00 to 0:40 · Slide 3, the problem
+"Billing teams find out an invoice is late only after the due date, when collections start. By then the cash is already late, and the reason, often a dispute or a missing PO, is found too late to fix."
 
-## 1:00 to 2:00 · Today's run
-Go to **Today's run**. Read the replay banner in one line: "We replay the open invoices as if they were created today; the scores are exactly what the model gave on their real dates."
-Click **Run today's batch**. Point at the run log: "9,654 invoices scored, 1,189 Likely late."
-Point at the cards: "Likely late carries about 18.8 million dollars of estimated exposure, which is amount times chance, not a loss."
+## 0:40 to 1:10 · Slide 4, the solution
+"We predict which invoices will be paid late, on the invoice day and again ten days before the due date. We explain why in plain words, and we turn it into action: a ranked worklist, plus a reminder or call brief written by AI that a person approves."
 
-## 2:00 to 3:00 · Invoices and one invoice
-Go to **Invoices**. "One list, riskiest first, with a recommended action."
-Click a **chase** row. Show the chance ("about 7 in 10"), the **Why this invoice** bars ("paid late on most recent invoices"), and the template reminder: "A person edits and approves it. Nothing is ever sent."
-Click a **review** row: "This customer group gets too many false alarms from the model, so a person checks first instead of chasing. That is our fairness rule working."
+## 1:10 to 1:15 · Slide 12, switch to the app
+"Let me show one invoice end to end."
 
-## 3:00 to 4:00 · Does it work? (Evidence and charts)
-Go to **Evidence and charts**. Show the chart "Working the riskiest 20% of invoices reaches 1,078 of the 1,690 late ones (64%)."
-"Tested once on 12,526 invoices it never saw: working the top 20% catches 64% of late payments, three times better than random. Estimated and actual late rates match closely: 12.7% against 13.5%."
+## 1:15 to 3:15 · Live demo (2 minutes)
+1. **Today's run** (15 seconds). Point at the High, Medium and Low cards. "Every open invoice is scored each night and put into High, Medium or Low risk."
+2. **Invoices** (15 seconds). "One list, riskiest first, with a suggested action." Point at the top row, invoice 8401420623.
+3. **Open invoice 8401420623** (40 seconds).
+   - "On the invoice day this was 48%, Medium risk. Today, ten days before the due date, it is 83%, High risk."
+   - Point at **What moved the score**: "The collector notes show an open dispute: the customer thinks they were billed twice. That one note moved it."
+   - Point at the note in the timeline. "The model never reads this text. A note reader turns it into signals, and the model scores the signals."
+4. **The notice "Open dispute: no reminder"** (30 seconds). "The app will not send a payment reminder while the invoice is disputed. Instead, the collector gets a call brief." Click **Write call brief** and scroll to it. "It says why the invoice is High risk, the open issue, and what to ask on the call. Only masked fields go to the AI, and code checks block anything the AI adds that it was not given."
+5. **Actions** (20 seconds). "Everything a person approves, sends or updates is logged here. Sending is simulated: nothing ever leaves the app."
 
-## 4:00 to 4:40 · The 10-day check (switch dataset)
-Click **Switch dataset** to the IBM set, **Run today's batch**, open **Invoices**.
-"Ten days before the due date, new information arrives in collector notes: disputes, promises, escalations. Here each invoice shows its invoice-day score next to today's score." Open one invoice and show the notes timeline and signals.
-"On 320 unseen invoices, notes raised the ranking score from 0.75 to 0.79. The notes are synthetic, anchored to real disputes, so this is an upper bound; real notes at a client are the real test."
+## 3:15 to 3:45 · Slide 5, does it work?
+"Tested once on 12,526 invoices it never saw: the riskiest 20% of the list holds 64% of all late invoices. A simple rule, 'late last time', catches 49%."
 
-## 4:40 to 5:00 · Trust and close
-Go to **Trust and limits**. "Tested once on unseen data, fairness checked with review routing, a person approves every message, and we say plainly what it cannot do yet."
-Close: "With client data, the next steps are retraining on their invoices, real collector notes, and fixing the fairness gaps per group."
+## 3:45 to 4:00 · Slide 33, close
+"Public and synthetic data only, with no client data. The next step is a pilot with one team, on their own invoices and real collector notes, measuring cash and effort saved."
 
-## Backup slide (only if asked "how would a client adopt this?")
-Open the Claude Doc "Late Payment Prototype v2", section 10.5, and show the two diagrams. Say: "Their ERP data replaces the invoice set and builds Dataset A. Their real collector notes replace our synthetic notes and build Dataset B. B goes live only if it beats A on their own data."
+## Backup slides for questions
+| Question | Slide |
+|---|---|
+| What changes for a real client? | 25 (and 24) |
+| How did you estimate ROI without client numbers? | 30, Appendix C (35) |
+| How does the model decide, and why these reasons? | 19, 20, 21 |
+| Full test results, including false alarms | 22 |
+| Architecture and where AI is used | 15 |
+| Security and data protection | 28 |
+| Limits and risks | 32 |
+
+## Short answers for likely questions
+- **Where is AI used?** Two places. Machine learning (logistic regression) predicts the chance of a late payment. Generative AI (Claude) writes the reminder draft and the call brief from masked fields only. A person approves every message.
+- **Is the reason the customer's real problem?** "Why it is High risk" shows what pushed the score up. The actual problem, such as "billed twice", comes from the collector notes.
+- **Are the notes real?** No. They are synthetic, built around real dispute events in the IBM data, so the note gain is an upper bound. Real notes at a client are the real test.
+- **Fairness?** Customer groups where the model raises too many false alarms are routed to "review" instead of "chase", so a person checks before anyone contacts them.
 
 ## If something goes wrong
-- App asleep or slow: Streamlit apps sleep when idle; open the link 10 minutes before and click through once.
-- No time for the IBM part: skip 4:00 to 4:40 and say one line about the 10-day check from the Start here page.
+- **App slow or asleep:** say "it's waking up", stay on slide 5, and come back to the app.
+- **App does not load:** play the backup recording.
+- **AI brief does not appear:** the app shows the template brief instead. Say "without the AI service it falls back to a template, so the collector always gets a brief."
