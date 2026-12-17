@@ -86,7 +86,7 @@ async function icon(Comp, color) {
 
   s = content("What's different", "Main");
   bullets(s, ["It checks each invoice twice: on the day it's created, and again 10 days before it's due.", "It reads the collector notes, so a dispute or missing PO raises the risk before the payment is late.", "It explains every score in plain words, not just a number.", "Machine learning does the prediction. Generative AI only writes: a reminder email, or a call brief for the collector.", "A person approves everything. Nothing is sent automatically."], { x: 0.5, y: 1.15, w: 8.8, h: 3.8, fontSize: 17, paraSpaceAfter: 12 });
-  s.addNotes("Here's what's different.\n\nWe check each invoice twice: on the day it's created, and again ten days before it's due. We read the collector notes, so a dispute raises the risk early. Every score comes with plain reasons. Machine learning does the prediction; generative AI only writes the reminder or call brief. And a person approves everything.");
+  s.addNotes("Here's what's different.\n\nWe check each invoice twice: on the day it's created, and again ten days before it's due. We read the collector notes, so a dispute raises the risk early. Every score comes with plain reasons. Machine learning does the prediction; generative AI only writes the reminder or call brief. And a person approves everything.\n\nDisputes and missing POs often have their own process already, and this doesn't replace it. What it adds is one ranked list across all open invoices, including the ones where nobody has raised an issue yet, so the team knows which ones are likely to miss the due date and starts there.");
 
 
   // 8 Two-stage lifecycle
