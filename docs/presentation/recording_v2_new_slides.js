@@ -6,13 +6,13 @@
 
 // @@diff
   s = content("What's different", "Main");
-  bullets(s, ["It checks each invoice twice: on the day it's created, and again 10 days before it's due.", "It reads the collector notes, so a dispute or missing PO raises the risk before the payment is late.", "It explains every score in plain words, not just a number.", "Machine learning does the prediction. Generative AI only writes: a reminder email, or a call brief for the collector.", "A person approves everything. Nothing is sent automatically."], { x: 0.5, y: 1.15, w: 8.8, h: 3.8, fontSize: 17, paraSpaceAfter: 12 });
+  bullets(s, ["It checks each invoice twice: on the day it's created, and again 10 days before it's due.", "It reads the account notes, so a dispute or missing PO raises the risk before the payment is late.", "It explains every score in plain words, not just a number.", "Machine learning does the prediction. Generative AI only writes: a reminder email, or a call brief for the analyst.", "A person approves everything. Nothing is sent automatically."], { x: 0.5, y: 1.15, w: 8.8, h: 3.8, fontSize: 17, paraSpaceAfter: 12 });
   s.addNotes(__NOTES__);
 
 // @@benefits
   s = content("What it means for the client, and for us", "Main");
   T(s, "For the client", { x: 0.5, y: 1.05, w: 4.3, h: 0.4, fontSize: 16, bold: true, color: TEAL });
-  bullets(s, ["Cash comes in earlier, and fewer policies get a cancellation notice", "Collectors spend their time on the invoices that need it", "Disputes and missing POs are sorted before the due date", "A steadier, more predictable cash flow"], { x: 0.5, y: 1.5, w: 4.3, h: 2.9, fontSize: 15, paraSpaceAfter: 10 });
+  bullets(s, ["Cash comes in earlier, and fewer policies get a cancellation notice", "Analysts spend their time on the invoices that need it", "Disputes and missing POs are sorted before the due date", "A steadier, more predictable cash flow"], { x: 0.5, y: 1.5, w: 4.3, h: 2.9, fontSize: 15, paraSpaceAfter: 10 });
   T(s, "For Cognizant", { x: 5.2, y: 1.05, w: 4.3, h: 0.4, fontSize: 16, bold: true, color: NAVY });
   bullets(s, ["A new AI service we can offer in billing accounts we already support", "A reusable build, so the next team starts faster", "A working example of machine learning and generative AI used together, with controls"], { x: 5.2, y: 1.5, w: 4.3, h: 2.9, fontSize: 15, paraSpaceAfter: 10 });
   T(s, "The ranking is measured. The cash and cost effects need a pilot to measure.", { x: 0.5, y: 4.6, w: 9, h: 0.3, fontSize: 11, italic: true, color: SLATE });
@@ -27,7 +27,7 @@
 
 // @@fits
   s = content("Where it fits", "Main");
-  bullets(s, ["Large receivables platforms, such as HighRadius and Microsoft Dynamics 365, already predict late payments. They are full platforms, licensed and set up separately.", "This is a lighter layer beside the billing system the client already runs. It is built around insurance billing (insured or broker, cancellation notices) and uses the collector notes.", "What's hard to copy is the domain knowledge and the access to the client's data, in accounts where Cognizant already supports billing."], { x: 0.5, y: 1.1, w: 9, h: 2.9, fontSize: 15, paraSpaceAfter: 10 });
+  bullets(s, ["Large receivables platforms, such as HighRadius and Microsoft Dynamics 365, already predict late payments. They are full platforms, licensed and set up separately.", "This is a lighter layer beside the billing system the client already runs. It is built around insurance billing (insured or broker, cancellation notices) and uses the account notes.", "What's hard to copy is the domain knowledge and the access to the client's data, in accounts where Cognizant already supports billing."], { x: 0.5, y: 1.1, w: 9, h: 2.9, fontSize: 15, paraSpaceAfter: 10 });
   card(s, 0.5, 4.05, 9.0, 0.75, MIST);
   T(s, [{ text: "Market: ", options: { bold: true, color: NAVY } }, { text: "receivables automation is about a $5 billion market, growing around 13% a year (Grand View Research). Banking, financial services and insurance is its largest user group." }], { x: 0.7, y: 4.05, w: 8.6, h: 0.75, fontSize: 12.5, valign: "middle" });
   s.addNotes(__NOTES__);
@@ -38,7 +38,7 @@
   s.addNotes(__NOTES__);
 // @@value
   s = content("Value, and where it fits", "Main");
-  [["For the client", ["Cash comes in earlier; fewer cancellation notices", "Collectors focus on the invoices that need it"], TEAL, 0.5, 1.05],
+  [["For the client", ["Cash comes in earlier; fewer cancellation notices", "Analysts focus on the invoices that need it"], TEAL, 0.5, 1.05],
    ["For Cognizant", ["A new AI service in billing accounts we already support", "A reusable build for the next team"], NAVY, 5.1, 1.05],
    ["Where it fits", ["Big platforms (HighRadius, Microsoft Dynamics) already predict late payments", "Ours is a lighter layer beside the client's billing system, built for insurance, using the notes"], AMB, 0.5, 3.0],
    ["Reuse", ["Settings in files; already runs on two datasets", "Any team that bills by invoice"], GRN, 5.1, 3.0]].forEach(([h, items, col, x, y]) => {
@@ -63,6 +63,6 @@
 
 // @@pilot
   s = content("Before investing: prove it in a pilot", "Main");
-  bullets(s, [{ text: "1.  Get access to a data science workspace inside the client's environment", options: {} }, { text: "2.  Build the dataset from the client's systems: invoices, payments and collector notes", options: {} }, { text: "3.  Train on past invoices, then test on recent invoices the model has never seen", options: {} }, { text: "4.  Check it beats a simple rule, and that the notes really add value", options: {} }, { text: "5.  Run it with one collections team and measure cash and effort", options: {} }, { text: "6.  Re-run the ROI with the measured results, then decide", options: {} }], { x: 0.5, y: 1.1, w: 9, h: 3.3, fontSize: 16, paraSpaceAfter: 10 });
+  bullets(s, [{ text: "1.  Get access to a data science workspace inside the client's environment", options: {} }, { text: "2.  Build the dataset from the client's systems: invoices, payments and account notes", options: {} }, { text: "3.  Train on past invoices, then test on recent invoices the model has never seen", options: {} }, { text: "4.  Check it beats a simple rule, and that the notes really add value", options: {} }, { text: "5.  Run it with one collections team and measure cash and effort", options: {} }, { text: "6.  Re-run the ROI with the measured results, then decide", options: {} }], { x: 0.5, y: 1.1, w: 9, h: 3.3, fontSize: 16, paraSpaceAfter: 10 });
   T(s, "Each step is a go or no-go, so little is spent until the client's own data shows it works.", { x: 0.5, y: 4.5, w: 9, h: 0.4, fontSize: 14, bold: true, color: TEAL });
   s.addNotes(__NOTES__);
