@@ -1,6 +1,6 @@
 # Recording guide: Late Payment Prediction (about 9 to 10 minutes)
 
-One video: slides 1 to 12 of `late_payment_recording.pptx`, with the live app demo during slide 6. The script to read is in each slide's speaker notes. Anything in [brackets] is an instruction, not something to say. Slides 13 to 18 are backup slides for questions and are not presented.
+One video: slides 1 to 12 of `late_payment_recording.pptx`, with the live app demo during slide 6. The script to read is in each slide's speaker notes. Anything in [brackets] is an instruction, not something to say. Slides 13 to 38 are backup slides for questions and are not presented.
 
 ## Timing
 | Part | Slides | Time |
@@ -13,7 +13,7 @@ One video: slides 1 to 12 of `late_payment_recording.pptx`, with the live app de
 | **Total** | | **about 9 to 10 minutes** |
 
 ## 5-minute version
-Use `late_payment_5min.pptx`: 7 slides, about 2.5 minutes of speaking plus about 2 minutes in the app. The demo (during slide 4) shows only invoice 8401420623: the 48% to 83% jump, the reason, and the call brief. Then type 5 and press Enter. Slides 8 to 19 are backup.
+Use `late_payment_5min.pptx`: 7 slides, about 2.5 minutes of speaking plus about 2 minutes in the app. The demo (during slide 4) shows only invoice 8401420623: the 48% to 83% jump, the reason, and the call brief. Then type 5 and press Enter. Slides 8 to 39 are backup.
 
 ## Tonight, before recording (15 minutes)
 1. **Check the AI works.** In Streamlit Cloud, Settings → Secrets must have `ANTHROPIC_API_KEY`. Open invoice 3922850581 and click **AI draft** once. If you see an AI draft, you are set. If it says **AI unavailable: template used**, the key is missing or wrong: fix it, or keep going and say "without the AI service it falls back to a template".

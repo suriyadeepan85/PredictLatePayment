@@ -141,7 +141,7 @@ async function icon(Comp, color) {
   pres.addSection({ title: "Backup" });
   s = pres.addSlide({ masterName: "DIVIDER", sectionTitle: "Backup" });
   s.addText("Backup slides", { placeholder: "title" });
-  s.addText("For questions: the problem in detail, benefits, trends, competitors, reuse, architecture, ROI and risks.", { placeholder: "body" });
+  s.addText("For questions: the app pages, the technical build, enterprise rollout, ROI, risks and evidence.", { placeholder: "body" });
   // 2 Problem
   s = content("The problem: delays are found only after the due date", "Backup");
   const life = ["Invoice created", "Invoice delivered", "Payment due date", "Paid or delayed", "Collections follow-up"];
@@ -195,6 +195,51 @@ async function icon(Comp, color) {
   bullets(s, ["Yes. The app and the model are separate, and the settings (reason words, message templates, AI prompts, cut-offs) live in files.", "It already runs on two different public datasets.", "For a new team: map their invoice fields, set their grace period, retrain on their history, and pilot with one group.", "It fits any team that bills by invoice: other insurers, utilities, telecom, distribution."], { x: 0.5, y: 1.15, w: 8.8, h: 3.6, fontSize: 17, paraSpaceAfter: 14 });
   s.addNotes("Backup slide.");
 
+  // 5 Overview
+  s = content("Application overview: six pages, two views", "Backup");
+  bound(s, 0.5, 1.05, 4.4, 3.9, "Streamlit app (built)", TEAL);
+  box(s, 0.7, 1.38, 4.0, 0.42, "Sidebar: dataset lock · IT or Business View · date", null, "navy");
+  [["Start here", "Walkthrough, what \"late\" means"], ["Today's run", "Score tonight's batch, run log, summary"], ["Invoices", "Ranked table, detail, why, draft"], ["Actions", "Worklist, simulated Outbox, action log"], ["Evidence and charts", "Test-set results, 11 charts"], ["Trust and limits", "Fairness, limits, what it cannot do"]].forEach(([h, b], i) => box(s, 0.7, 1.9 + i * 0.44, 4.0, 0.38, h + ": " + b, null, "int"));
+  box(s, 0.7, 4.65 - 0.05, 1.9, 0.3, "score() model hook", null, "key"); box(s, 2.8, 4.6, 1.9, 0.3, "Precomputed files", null, "key");
+  shot(s, "start", 5.15, 1.05, 4.35, 3.0);
+  T(s, "Actual app: Start here page with the dataset lock", { x: 5.15, y: 4.0, w: 4.35, h: 0.25, fontSize: 10, color: SLATE });
+  bullets(s, ["Invoice-day check: public invoice set", "10-day check: IBM set plus synthetic notes"], { x: 5.15, y: 4.3, w: 4.35, h: 0.65, fontSize: 12 });
+  s.addNotes("This is the module structure of the real app. The user first locks one dataset in the sidebar: the invoice set for the invoice-day check, or the IBM set for the 10-day check. Every page then shows only that dataset. Five pages: Start here explains the app and what late means; Today's run scores tonight's batch and shows the summary; Invoices is the ranked worklist with the invoice detail and the 'why this invoice' panel; Evidence and charts shows test-set results; Trust and limits states fairness results and what the app cannot do yet. Underneath, every score goes through one function, score(), which is the hook a production prediction service would replace. The screenshot on the right is the real app. Likely question: is this the dashboard? Yes; the 'dashboard' is the Today's run summary, next slide.");
+
+  // 6 Dashboard
+  s = content("The risk dashboard: Today's run summary", "Backup");
+  shot(s, "today", 0.5, 1.05, 4.9, 3.95);
+  [["9,654", "invoices in tonight's batch", NAVY], ["1,189 · 2,777 · 5,688", "High risk · Medium risk · Low risk", RED], ["$312.1M", "total outstanding value", NAVY], ["$31.2M", "estimated late-payment exposure (all bands)", TEAL], ["$18.8M", "exposure in High risk alone", RED]].forEach(([v, l, col], i) => {
+    const y = 1.05 + i * 0.66; T(s, v, { x: 5.7, y, w: 3.8, h: 0.36, fontSize: 18, bold: true, color: col, fontFace: "Cambria" }); T(s, l, { x: 5.7, y: y + 0.34, w: 3.8, h: 0.26, fontSize: 11 });
+  });
+  card(s, 5.7, 4.4, 3.8, 0.6, MIST);
+  T(s, "Exposure = amount × probability, a ranking aid, not expected loss. Risk trends over time: not implemented.", { x: 5.8, y: 4.4, w: 3.6, h: 0.6, fontSize: 10.5, valign: "middle" });
+  s.addNotes("This is the real Today's run screen after pressing 'Run today's batch'. The app replays February to May 2020 invoices from the public set as if they arrived today; the scores are exactly what they were on the real dates. 9,654 invoices are scored: 1,189 High risk, 2,777 Medium risk, 5,688 Low risk. Total outstanding value is $312.1 million. Estimated late-payment exposure is the sum of amount times probability: $31.2 million in all, $18.8 million in the High risk band. Say clearly: exposure ranks invoices by cash impact; it is not a forecast of money lost, because a late invoice is usually still paid. High risk, Medium risk and Low risk are the app's words for high, medium and low risk. Trends over time are not built. Transition: open one invoice.");
+
+  // 7 Invoice detail
+  s = content("Invoice-level prediction: one invoice, opened", "Backup");
+  shot(s, "inv_detail", 0.5, 1.05, 5.4, 3.95);
+  [["Invoice", "Customer 0400 · CAD 265,502 (USD 199,127) · due in 19 days"], ["Probability", "73%, about 7 in 10: an estimate, not a guarantee"], ["Risk band", "High risk (cut-off 14.1%)"], ["Action", "Review, not chase: this business unit fails our fairness check, so a person checks first"], ["Stage", "Invoice-day check, scored in today's run"], ["Follow-up", "Reminder drafts are offered only for chase invoices"]].forEach(([h, b], i) => {
+    const y = 1.05 + i * 0.66; T(s, h, { x: 6.15, y, w: 3.35, h: 0.25, fontSize: 11, bold: true, color: TEAL }); T(s, b, { x: 6.15, y: y + 0.24, w: 3.35, h: 0.42, fontSize: 11 });
+  });
+  s.addNotes("This is the real invoice detail for the top invoice in the replay: Customer 0400, masked. The amount is 265,502 Canadian dollars, shown as 199,127 US dollars at our 0.75 rate. The estimate is 73%, in the High risk band. Notice the action: 'review: check before acting', not 'chase'. That is our fairness rule at work: this business unit fails the fairness check, so the app routes it to a person instead of a direct chase. Reminder drafts are offered only for chase invoices, so none is offered here. The 'why this invoice' panel is next slide. Likely question: why is the probability shown as 'about 7 in 10'? Because plain words help people treat it as an estimate.");
+
+  // 9 Prediction to action
+  s = content("From prediction to business action", "Backup");
+  const rows9 = [["Late-payment history", "History reasons in \"why this invoice\"", "Chase: early reminder"], ["Missing purchase order", "Signal S2 from notes (10-day check)", "Contact customer for the PO"], ["Open invoice dispute", "Signal S1 with reason", "Review with billing or sales"], ["Customer promise to pay", "Signal S3 with promised date", "Review: does the risk still hold?"], ["Unresolved communication", "Contacts in 30 days, tone (S5, S6)", "Review and follow up"]];
+  [["Situation", 0.5, 2.2], ["What the app shows", 2.8, 3.3], ["Suggested follow-up", 6.2, 3.3]].forEach(([h, x, w]) => T(s, h, { x, y: 1.0, w, h: 0.28, fontSize: 11, bold: true, color: SLATE }));
+  rows9.forEach((r, i) => { const y = 1.3 + i * 0.44; card(s, 0.5, y, 9.0, 0.38, i % 2 ? WHITE : MIST); T(s, r[0], { x: 0.6, y, w: 2.1, h: 0.38, fontSize: 11.5, bold: true, color: NAVY, valign: "middle" }); T(s, r[1], { x: 2.8, y, w: 3.3, h: 0.38, fontSize: 11.5, valign: "middle" }); T(s, r[2], { x: 6.2, y, w: 3.2, h: 0.38, fontSize: 11.5, valign: "middle" }); });
+  [["Automated", "Scoring, ranking, risk band, reasons, exposure", TEAL], ["Suggested", "Action (chase, review, monitor), a reminder draft or call brief, from a template or AI", AMB], ["Needs an employee", "Approve or reject the draft, send it (simulated Outbox), set follow-up status", NAVY]].forEach(([h, b, col], i) => { const x = 0.5 + i * 3.05; s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y: 3.65, w: 2.85, h: 1.3, rectRadius: 0.06, fill: { color: WHITE }, line: { color: col, width: 1.5 } }); T(s, h, { x: x + 0.15, y: 3.75, w: 2.55, h: 0.3, fontSize: 13, bold: true, color: col }); T(s, b, { x: x + 0.15, y: 4.1, w: 2.55, h: 0.8, fontSize: 11.5 }); if (i < 2) arr(s, x + 2.87, 4.3, x + 3.03, 4.3); });
+  s.addNotes("The table maps typical situations to what the app shows and what a collector would do. History-driven risk appears in the 'why this invoice' panel. The note signals S1 to S7 appear only in the 10-day check. The three boxes at the bottom are the line between machine and person. Automated: scoring, ranking, bands, reasons and exposure. Suggested: the action word and a reminder draft filled from a template; the prototype makes no AI call to write it, and it limits drafts to five per session. Needs an employee: approving or rejecting the draft, sending it to the simulated Outbox and setting a follow-up status on the Actions page. Nothing ever leaves the app. Transition: here is how we will demo it live.");
+
+  // Actions page
+  s = content("The Actions page: from draft to follow-up", "Backup");
+  shot(s, "actions", 0.5, 1.05, 4.3, 3.95);
+  bullets(s, [{ text: "What a collector does here", options: { bold: true, color: NAVY } }, "Worklist: High risk invoices with no follow-up yet, oldest due date first (1,119 in the replay)", "Open one in Invoices: approve or reject its reminder draft", "Send (simulated): the draft moves to the Outbox; nothing leaves the app", "Set status: Contacted, Promised to pay, Disputed or Resolved, with a date and a note", "Action log: every step, newest first, with a CSV download (masked names only)"], { x: 5.0, y: 1.1, w: 4.5, h: 3.2, fontSize: 12.5 });
+  card(s, 5.0, 4.35, 4.5, 0.65, "FBEFD9");
+  T(s, "Kept for the browser session only. In a client deployment this becomes real sending with an audit log and a database.", { x: 5.12, y: 4.35, w: 4.3, h: 0.65, fontSize: 10.5, valign: "middle" });
+  s.addNotes("This is the real Actions page, added after the first demo cut. The worklist lists High risk invoices that nobody has acted on yet, oldest due date first. From here a collector opens the invoice, approves or rejects the reminder draft, presses Send (simulated) so the draft lands in the Outbox, and records a follow-up status such as Promised to pay with a date and a short note. Every step lands in the action log, which can be downloaded as a CSV with masked customer labels only. Be clear: this is simulated and kept for the browser session only; in a client deployment the same flow sends real emails after approval and stores everything in a database with an audit trail.");
+
   // 11 Architecture
   s = content("Overall technical architecture (as built)", "Backup");
   bound(s, 0.5, 1.05, 4.15, 3.85, "Offline build (Python notebooks, local)", TEAL);
@@ -207,6 +252,67 @@ async function icon(Comp, color) {
   T(s, "No database in the prototype: the app reads pre-computed files. Its only outside call is the optional Claude API, with masked fields.", { x: 0.5, y: 4.95, w: 9, h: 0.25, fontSize: 10.5, italic: true, color: RED });
   s.addNotes("This is the real architecture. Left, the offline build runs in Python notebooks: public data is downloaded and checked by SHA-256, validated against quality rules Q1 to Q13, turned into features using only history available at scoring time, trained and evaluated with scikit-learn (XGBoost was trained only for comparison, runs are tracked in MLflow), then frozen as joblib files with a model card in JSON. Middle, a pre-compute step checks that cut-offs match, copies charts and writes the parquet and JSON files the app needs. Right, the Streamlit app on Streamlit Community Cloud, deployed from a private GitHub repo. Its pages call score() in src/model/predict.py, apply cut-offs from thresholds.json, show logistic-regression reasons, and write reminder drafts and call briefs, from a template or through the Claude API using masked fields only. Important for technical reviewers: there is no API layer, no backend service and no database; API endpoints and a database schema are not confirmed in project materials because they do not exist yet. Likely question: why no database? The prototype is read-only and single-session; a database belongs in the enterprise design.");
 
+  // 12 Data pipeline
+  s = content("Data sources and pipeline", "Backup");
+  [["Invoice set (Kaggle)", "50,000 rows · CC BY-NC", "ext"], ["IBM AR set", "2,466 invoices", "ext"], ["Synthetic notes", "seed 42, masked", "int"]].forEach(([h, b, k], i) => box(s, 0.5, 1.1 + i * 0.72, 1.85, 0.6, h, b, k));
+  const pipe = [["Validate", "1,161 duplicates, 6 non-RV, 131 bad due dates dropped"], ["Clean", "Rare codes → OTHER · CAD at 0.75 · names masked"], ["History as of scoring time", "Only invoices already paid before it"], ["Model-ready row", "11 inputs (Stage 1)"]];
+  pipe.forEach(([h, b], i) => { const x = 2.7 + i * 1.73; box(s, x, 1.45, 1.55, 1.1, h, b, i === 3 ? "key" : "int"); if (i < 3) arr(s, x + 1.57, 2.0, x + 1.71, 2.0); });
+  arr(s, 2.37, 1.4, 2.68, 1.8); arr(s, 2.37, 2.12, 2.68, 2.0); arr(s, 2.37, 2.84, 2.68, 2.2);
+  T(s, "Example: raw columns → model input (invoice 2960628914)", { x: 0.5, y: 3.35, w: 9, h: 0.25, fontSize: 11.5, bold: true, color: NAVY });
+  s.addTable([[{ text: "Raw", options: { bold: true, color: WHITE, fill: { color: HEX.slate } } }, { text: "Value", options: { bold: true, color: WHITE, fill: { color: HEX.slate } } }, { text: "Model input", options: { bold: true, color: WHITE, fill: { color: HEX.teal } } }, { text: "Value", options: { bold: true, color: WHITE, fill: { color: HEX.teal } } }],
+    ["total_open_amount, invoice_currency", "265,502.04 CAD", "log_amount", "log of amount"], ["cust_payment_terms", "CA10", "payment_terms, terms_days", "CA10, 10"], ["name_customer", "(masked)", "Customer 0400", "display only"], ["217 earlier paid invoices", "clear dates", "hist_late_share, hist_n_paid", "0.89, 217"]],
+    { x: 0.5, y: 3.62, w: 9.0, colW: [2.5, 1.8, 2.7, 2.0], fontSize: 10, color: HEX.ink, border: { type: "solid", color: HEX.grid, pt: 0.5 }, rowH: 0.27, fontFace: "Calibri" });
+  s.addNotes("Three sources: the public Kaggle invoice set, 50,000 rows under a non-commercial licence; the IBM accounts-receivable set, 2,466 invoices; and synthetic collector notes generated with a fixed seed and masked. Validation drops 1,161 exact duplicates, 6 rows with a document type other than RV and 131 rows whose due date is before the invoice date; other rules fail the run instead of dropping data. Cleaning groups rare payment-term codes into OTHER, converts CAD at an approximate 0.75 and masks customer names. Customer history uses only invoices already paid before the scoring time. The table traces one real invoice from raw columns to model inputs. Known limitations: the CAD rate is approximate; the IBM set does not state its currency; notes are synthetic. Transition: what exactly are we predicting?");
+
+  // 13 Target
+  s = content("Defining the prediction target", "Backup");
+  s.addShape(pres.shapes.LINE, { x: 0.8, y: 1.9, w: 8.4, h: 0, line: { color: HEX.grid, width: 3 } });
+  s.addShape(pres.shapes.RECTANGLE, { x: 4.0, y: 1.72, w: 1.6, h: 0.36, fill: { color: "DCEFEA" }, line: { type: "none" } });
+  T(s, "3 calendar days grace", { x: 4.0, y: 1.25, w: 1.6, h: 0.4, fontSize: 11, bold: true, color: TEAL, align: "center" });
+  [[1.0, "Invoice date"], [4.0, "Contractual due date"], [5.6, "Due + 3 days"]].forEach(([x, l]) => { s.addShape(pres.shapes.LINE, { x, y: 1.65, w: 0, h: 0.5, line: { color: NAVY, width: 1.5 } }); T(s, l, { x: x - 0.8, y: 2.2, w: 1.6, h: 0.3, fontSize: 11, bold: true, align: "center", color: NAVY }); });
+  [[4.9, "Paid day 2: on time", GRN], [7.4, "Paid day 5: late", RED]].forEach(([x, l, col]) => { s.addShape(pres.shapes.OVAL, { x: x - 0.12, y: 1.78, w: 0.24, h: 0.24, fill: { color: col }, line: { type: "none" } }); T(s, l, { x: x - 0.9, y: 2.55, w: 1.8, h: 0.3, fontSize: 11, align: "center", color: col, bold: true }); });
+  card(s, 0.5, 3.05, 4.35, 1.9, MIST);
+  bullets(s, [{ text: "Rule", options: { bold: true, color: NAVY } }, "Late = paid more than 3 calendar days after the contractual due date", "Label 1 = late, 0 = not late: binary classification", "Open invoices have no label and are never in any metric"], { x: 0.7, y: 3.15, w: 4.0, h: 1.75, fontSize: 12 });
+  card(s, 5.15, 3.05, 4.35, 1.9, MIST);
+  bullets(s, [{ text: "Why it matters", options: { bold: true, color: NAVY } }, "Late rate: 14.6% training, 13.5% test (invoice set); 35.9% test (IBM set)", "The 3-day grace is a business assumption; changing it means relabel, retrain, re-test", "Sensitivity at 0, 5 and 7 days reported only as support"], { x: 5.35, y: 3.15, w: 4.0, h: 1.75, fontSize: 12 });
+  s.addNotes("The business definition becomes the label. An invoice is late if it is paid more than 3 calendar days after its contractual due date; calendar days, not business days, as fixed in the data contract (D-012, D-056). Paid on day 2 after the due date counts as on time; day 5 counts as late. That makes this binary classification. Open invoices have no outcome yet, so they are never used in any metric. Why it matters: the label sets the late rate the model learns, 14.6% in training and 13.5% in the test period for the invoice set. The 3-day grace is our business assumption, not something in the data; a client might choose another, and that would mean relabelling, retraining and re-testing. Transition: what goes into the model?");
+
+  // 14 Features
+  s = content("Feature engineering: actual model inputs", "Backup");
+  const fcol = (x, w, head, col, items) => { card(s, x, 1.05, w, 2.75, MIST); T(s, head, { x: x + 0.15, y: 1.12, w: w - 0.3, h: 0.45, fontSize: 12, bold: true, color: col }); bullets(s, items, { x: x + 0.15, y: 1.6, w: w - 0.3, h: 2.15, fontSize: 10.5, paraSpaceAfter: 2 }); };
+  fcol(0.5, 2.85, "Invoice (Stage 1)", TEAL, ["log_amount: invoice amount", "payment_terms: terms code", "terms_days: days to due", "business_code: business unit"]);
+  fcol(3.5, 2.95, "Customer history (Stage 1 and 2)", NAVY, ["hist_n_paid: paid invoices on record", "hist_late_share: share paid late", "hist_avg_days_late: capped ±90", "hist_std_days_late, hist_last_late", "hist_days_since_last_late", "hist_group: none, limited, enough"]);
+  fcol(6.6, 2.9, "Added at Stage 2 (IBM set)", AMB, ["paperless, country_code", "has_invoice_note", "S1 dispute · S2 missing PO", "S3 promise to pay (+ date gap)", "S4 escalation · S5 contacts 30 days", "S6 tone · S7 open claim"]);
+  card(s, 0.5, 3.95, 9.0, 1.05, "FBEFD9");
+  bullets(s, [{ text: "Leakage prevention (automated tests on every run)", options: { bold: true, color: NAVY } }, "Clear date, days late and the label are never inputs for the same invoice · History uses only invoices paid before the scoring time · The Disputed flag is never a deployed input · Time-based split, never random"], { x: 0.65, y: 4.0, w: 8.7, h: 0.95, fontSize: 11 });
+  s.addNotes("These are the exact inputs from the saved model cards. Stage 1 uses 11 inputs: four about the invoice and seven about the customer's payment history. History is computed only from invoices already paid before the scoring time, and a customer with no history is marked explicitly rather than given an average lateness of zero; that is the history group. Stage 2, on the IBM set, adds paperless billing, country, whether a note exists and the seven note signals S1 to S7. Leakage prevention is the part technical reviewers care about most: the payment date, days late and the label are never inputs for the same invoice; history uses only earlier paid invoices; the Disputed flag from the IBM set is used only to anchor synthetic notes and an evaluation-only ceiling model, never as a deployed input; and the split is by time. Automated tests enforce these rules. Transition: how was the model built?");
+
+  // 15 Model development
+  s = content("Model development: from training to prediction", "Backup");
+  const md = [["Training data", "Invoices before Oct 1, 2019 · 24,634"], ["Rolling validation", "Time-ordered folds"], ["Compare models", "Logistic vs XGBoost"], ["Select and freeze", "Logistic (D-119) · joblib + card"], ["Test once", "Oct 2019 to Feb 2020 · 12,526"], ["Pre-compute and score", "score() in the app"]];
+  md.forEach(([h, b], i) => { const x = 0.5 + i * 1.53; box(s, x, 1.1, 1.38, 0.95, h, b, i === 3 ? "key" : "int"); if (i < 5) arr(s, x + 1.39, 1.575, x + 1.52, 1.575); });
+  T(s, "Why logistic regression", { x: 0.5, y: 2.3, w: 4.4, h: 0.3, fontSize: 13, bold: true, color: NAVY });
+  s.addTable([[{ text: "", options: { fill: { color: HEX.mist } } }, { text: "Logistic (chosen)", options: { bold: true, fill: { color: HEX.mist } } }, { text: "XGBoost", options: { bold: true, fill: { color: HEX.mist } } }],
+    ["Validation: top-20% catch", "63.4%", "62.8%"], ["Validation: AUC", "0.82", "0.83"], ["Test: AUC (seen once)", "0.845", "0.850"], ["Test: late in top 20%", "1,078", "1,097"]], { x: 0.5, y: 2.65, w: 4.4, colW: [2.0, 1.25, 1.15], fontSize: 11, color: HEX.ink, border: { type: "solid", color: HEX.grid, pt: 0.5 }, rowH: 0.3, fontFace: "Calibri" });
+  bullets(s, ["Supervised binary classification: late or not", "Chosen on validation, before the test: similar accuracy, simpler reasons", "Test set used once; XGBoost's small edge there did not reopen the choice", "Hyperparameter search: [" + NC + "]", "Inference: the frozen model scores each row in the app; one probability per invoice"], { x: 5.2, y: 2.3, w: 4.3, h: 2.7, fontSize: 11.5 });
+  s.addNotes("Supervised binary classification: each past invoice is labelled late or not late. Training uses invoices posted before October 1, 2019, 24,634 of them. Choices were made on time-ordered rolling validation folds. We compared logistic regression with XGBoost; on validation they were close, and logistic regression caught slightly more late invoices in the riskiest 20% (63.4% versus 62.8%), while XGBoost had a slightly higher AUC. We chose logistic regression (decision D-119) because its reasons are simple and exact. The model is frozen with joblib and a JSON model card holding the data's SHA-256, then tested once on October 2019 to February 2020. On the test, XGBoost was marginally better (1,097 versus 1,078 in the top 20%); we report it and did not change the choice, because re-choosing on the test set would make the test meaningless. Whether a hyperparameter search was run is not confirmed in project materials. At inference the app loads the frozen model and score() returns one probability per invoice.");
+
+  // 16 Classification
+  s = content("From probability to risk band", "Backup");
+  T(s, "73%", { x: 0.5, y: 1.1, w: 1.6, h: 0.75, fontSize: 40, bold: true, color: RED, fontFace: "Cambria" });
+  T(s, "model estimate for invoice 2960628914", { x: 2.1, y: 1.2, w: 2.3, h: 0.6, fontSize: 11 });
+  s.addTable([[{ text: "Risk band", options: { bold: true, fill: { color: HEX.mist } } }, { text: "Business View gloss", options: { bold: true, fill: { color: HEX.mist } } }, { text: "Action: IT / Business", options: { bold: true, fill: { color: HEX.mist } } }],
+    [{ text: "High risk", options: { bold: true, color: HEX.red } }, "likely late", "chase / Contact early"], [{ text: "Medium risk", options: { bold: true, color: HEX.amber } }, "watch", "review / Check first"], [{ text: "Low risk", options: { bold: true, color: HEX.green } }, "likely on time", "monitor / Keep an eye on"]],
+    { x: 4.6, y: 0.98, w: 4.4, colW: [1.1, 1.3, 2.0], fontSize: 9.5, color: HEX.ink, border: { type: "solid", color: HEX.grid, pt: 0.5 }, rowH: 0.22, fontFace: "Calibri" });
+  const bandsx = [["Low risk", "below 5.9%", GRN, "Monitor", 0.5, 3.2], ["Medium risk", "5.9% to 14.1%", AMB, "Review", 3.75, 2.6], ["High risk", "14.1% and above", RED, "Chase (or review if fairness flag)", 6.4, 3.1]];
+  bandsx.forEach(([h, r, col, act, x, w]) => { s.addShape(pres.shapes.RECTANGLE, { x, y: 2.05, w, h: 0.55, fill: { color: col }, line: { type: "none" } }); T(s, h + " · " + r, { x: x + 0.1, y: 2.05, w: w - 0.2, h: 0.55, fontSize: 12, bold: true, color: WHITE, valign: "middle" }); T(s, act, { x, y: 2.65, w, h: 0.3, fontSize: 11, color: INK }); });
+  arr(s, 9.2, 1.75, 9.2, 2.0, RED);
+  card(s, 0.5, 3.15, 4.35, 1.85, MIST);
+  bullets(s, [{ text: "How the cut-offs were set", options: { bold: true, color: NAVY } }, "On validation data: riskiest 20% = High risk, next 30% = Medium risk (D-105)", "Low numbers because only about 1 in 7 invoices is late", "Stage 2 cut-offs: 74.0% and 37.0%"], { x: 0.65, y: 3.22, w: 4.1, h: 1.75, fontSize: 11.5 });
+  card(s, 5.15, 3.15, 4.35, 1.85, MIST);
+  bullets(s, [{ text: "Effect on precision and recall", options: { bold: true, color: NAVY } }, "At 14.1%: precision 46%, recall 60% (test)", "Raise the cut-off: fewer false alarms, more misses", "Users can move cut-offs in Today's run; a probability never changes"], { x: 5.3, y: 3.22, w: 4.1, h: 1.75, fontSize: 11.5 });
+  s.addNotes("The model outputs a probability, for example 73% for our sample invoice. Bands are our own cut-offs on that probability, not labels from the data. They were fixed on validation data before the test: the riskiest 20% of invoices are High risk (from 14.1%), the next 30% Medium risk (from 5.9%), the rest Low risk. The numbers look low because only about one invoice in seven is late, so 14% is already double the average risk. Stage 2 has its own cut-offs, 74.0% and 37.0%, because the IBM set's late rate is higher. Threshold trade-off: at 14.1% the test precision is 46% and recall 60%; raising the cut-off means fewer false alarms but more missed late invoices. Users can move the cut-offs with sliders on Today's run; that changes bands and actions, never the probability itself. Two overrides: invoices due on receipt are shown as monitor because there is no time to act early, and groups that fail the fairness check are routed to review.");
+
   // 17 Explainability
   s = content("Explainability: global influence and invoice-level reasons", "Backup");
   s.addChart(pres.charts.BAR, [{ name: "Average influence", labels: ["Payment terms code", "Business unit", "History group", "Share paid late", "Days since last late", "Paid invoices on record", "Invoice amount", "Last invoice late"], values: [0.677, 0.596, 0.42, 0.364, 0.309, 0.156, 0.111, 0.074] }], {
@@ -218,6 +324,34 @@ async function icon(Comp, color) {
   card(s, 0.5, 4.35, 9.0, 0.65, MIST);
   T(s, "Method: logistic-regression terms (weight × input) per invoice. The app lists terms that push toward late; terms that push toward on time appear on the Evidence page. Association, not cause.", { x: 0.65, y: 4.35, w: 8.7, h: 0.65, fontSize: 11, valign: "middle" });
   s.addNotes("Two different views. Left, global: the average size of each input's push across the 9,654 replay invoices, from the logistic terms. Payment terms code and business unit move estimates most on average, then the history group and the share of past invoices paid late. Right, local: the reasons for one invoice, the same five the app shows in 'why this invoice'. For invoice 2960628914 the customer's record of paying late on 194 of the last 217 invoices dominates. Method: because the model is logistic regression, each input's contribution is exactly its weight times its scaled value, so no approximation method such as SHAP is needed (SHAP is installed but not used by the app). The app lists the terms that push toward late; the terms that push toward on time, such as some payment-term codes, appear in the Evidence page chart. Say clearly: these are associations in past data, not proof of cause.");
+
+  // 18 Evaluation
+  s = content("Model evaluation on unseen test invoices", "Backup");
+  T(s, "Stage 1, invoice set: 12,526 test invoices, 1,690 late, cut-off 14.1%", { x: 0.5, y: 1.0, w: 5, h: 0.28, fontSize: 11.5, bold: true, color: NAVY });
+  const cm = [["", "Actually late", "Actually on time"], ["Flagged High risk", "1,020 correct", "1,184 false alarms"], ["Not flagged", "670 missed", "9,652 correctly cleared"]];
+  cm.forEach((r, i) => r.forEach((t, j) => { const x = 0.5 + j * 1.5, y = 1.35 + i * 0.62, w = 1.45, h = 0.56; const fill = i === 0 || j === 0 ? WHITE : ((i === 1 && j === 1) || (i === 2 && j === 2)) ? "DCEFEA" : "F6E1DC"; s.addShape(pres.shapes.RECTANGLE, { x, y, w, h, fill: { color: fill }, line: { color: HEX.grid, width: 0.5 } }); T(s, t, { x: x + 0.05, y, w: w - 0.1, h, fontSize: 10.5, bold: i === 0 || j === 0, align: "center", valign: "middle", color: INK }); }));
+  s.addTable([[{ text: "Measure", options: { bold: true, fill: { color: HEX.mist } } }, { text: "Result", options: { bold: true, fill: { color: HEX.mist } } }, { text: "In plain words", options: { bold: true, fill: { color: HEX.mist } } }],
+    ["Accuracy", "85.2%", "Misleading here: \"all on time\" scores 86.5%"], ["Precision", "46.3%", "Of flagged invoices, how many were late"], ["Recall", "60.4%", "Of late invoices, how many were flagged"], ["F1 score", "0.52", "Balance of precision and recall"], ["ROC-AUC", "0.845", "Ranking quality; rule baseline 0.685"], ["Top-20% catch", "1,078 vs 821", "Model vs \"late last time\" rule"], ["Calibration", "12.7% vs 13.5%", "Average predicted vs actual"]],
+    { x: 5.2, y: 1.0, w: 4.3, colW: [1.05, 1.0, 2.25], fontSize: 10, color: HEX.ink, border: { type: "solid", color: HEX.grid, pt: 0.5 }, rowH: 0.33, fontFace: "Calibri" });
+  card(s, 0.5, 3.35, 4.45, 1.65, MIST);
+  bullets(s, [{ text: "Stage 2, IBM set (320 test invoices)", options: { bold: true, color: NAVY } }, "AUC 0.750 history only → 0.787 with notes", "+3.7 points, 95% interval +0.4 to +7.3", "Synthetic notes: an upper bound", "Fairness: 5 groups fail our rule; routed to review"], { x: 0.65, y: 3.42, w: 4.2, h: 1.55, fontSize: 11 });
+  s.addNotes("All figures are real, from reports/evaluation/metrics.json, computed once on the frozen models. The confusion matrix uses the High risk cut-off: 1,020 late invoices caught, 1,184 false alarms, 670 missed and 9,652 correctly cleared. From those counts: accuracy 85.2%, precision 46.3%, recall 60.4%, F1 0.52. Explain why accuracy is a trap: because only 13.5% are late, a model that calls everything on time would score 86.5%. ROC-AUC 0.845 measures ranking quality; the simple rule scores 0.685. The business measure we prefer is the top-20% catch: 1,078 late invoices versus 821 for the rule. Calibration is good: average estimate 12.7% versus 13.5% actual. Stage 2 on the IBM set: AUC rises from 0.750 to 0.787, +3.7 points with a 95% interval of 0.4 to 7.3, but notes are synthetic so this is a best case, and on precision-style measures the gain is not statistically reliable. Fairness: five groups fail our D-102 rule (business units CA02, U002, U013, and the limited and no-history groups); the app routes them to review.");
+
+  // 19 Current vs target
+  s = content("Current prototype vs proposed enterprise architecture", "Backup");
+  tag(s, PROP);
+  bound(s, 0.5, 1.25, 3.3, 3.7, "1 · Current prototype (built)", TEAL);
+  [["Public data files", "ext"], ["Notebooks: clean, features, train", "int"], ["Frozen models + pre-computed files", "int"], ["Private GitHub repo", "ext"], ["Streamlit Community Cloud app", "key"]].forEach(([t, k], i) => { box(s, 0.7, 1.58 + i * 0.66, 2.9, 0.48, t, null, k); if (i < 4) arr(s, 2.15, 2.07 + i * 0.66, 2.15, 2.23 + i * 0.66); });
+  bound(s, 4.0, 1.25, 5.5, 3.7, "2 · Proposed enterprise target", AMB);
+  [["ERP / billing", 4.2], ["Customer master", 5.5], ["CRM / collections", 6.8], ["Payment history", 8.1]].forEach(([t, x]) => box(s, x, 1.58, 1.2, 0.45, t, null, "ext"));
+  box(s, 4.2, 2.25, 5.1, 0.42, "Integration + data platform / warehouse", null, "prop");
+  box(s, 4.2, 2.85, 2.45, 0.48, "Feature preparation", null, "prop"); box(s, 6.85, 2.85, 2.45, 0.48, "Prediction service (API)", null, "prop");
+  box(s, 4.2, 3.55, 2.45, 0.48, "App frontend", null, "prop"); box(s, 6.85, 3.55, 2.45, 0.48, "Enterprise database", null, "prop");
+  box(s, 4.2, 4.25, 2.45, 0.48, "Identity: SSO + roles", null, "prop"); box(s, 6.85, 4.25, 2.45, 0.48, "Monitoring + audit", null, "prop");
+  [4.8, 6.1, 7.4, 8.7].forEach(x => arr(s, x, 2.04, x, 2.23));
+  arr(s, 5.4, 2.68, 5.4, 2.83); arr(s, 6.67, 3.09, 6.83, 3.09); arr(s, 8.05, 3.34, 8.05, 3.53); arr(s, 6.83, 3.79, 6.67, 3.79);
+  legend(s);
+  s.addNotes("Two diagrams. Left is what exists: public files, notebooks that clean the data and train, frozen models with pre-computed files, a private GitHub repo and the Streamlit app on Streamlit Community Cloud. Right is a proposed target inside a client's IT estate; none of it exists yet. Source systems such as ERP or billing, customer master, CRM or collections and payment history feed an integration layer and the client's data platform or warehouse. Feature preparation uses the same rules as the prototype. A prediction service exposes score() as an API, the app frontend reads it, and an enterprise database keeps scores, actions and outcomes. Identity with single sign-on and roles, and monitoring with an audit trail, wrap around everything. We do not assume a technology stack: the boxes are roles that map onto whatever the client already runs.");
 
   // What changes for a real client
   s = content("What changes in a real client application", "Backup");
@@ -235,6 +369,67 @@ async function icon(Comp, color) {
   T(s, "The core stays the same for every client: scoring, reasons, worklist and a person approving every action.", { x: 0.5, y: 4.95, w: 9, h: 0.25, fontSize: 10.5, italic: true, color: SLATE });
   s.addNotes("This slide answers the judge's most likely question: what would be different for a real client? Left is what the prototype does today; right is what a client deployment would need. Defaults change by role: collectors would start in Business View. Data comes from the client's own billing, payment and CRM systems every night, limited to the voluntary book. Models are retrained on that data, and the notes model is switched on only if real notes beat history alone. Sending becomes real, after approval, through the client's mail system. A database keeps drafts, statuses and outcomes, and single sign-on replaces the shared password. The last row matters: further features are chosen per client in discovery, and the examples are only examples. The core, meaning scoring, reasons, the worklist and human approval, stays the same everywhere.");
 
+  // 20 Integration
+  s = content("Client data integration strategy", "Backup");
+  tag(s, PROP);
+  box(s, 0.5, 1.35, 1.75, 0.6, "ERP billing", "invoices, terms, amounts", "ext");
+  box(s, 0.5, 2.15, 1.75, 0.6, "Payment history", "cash application, clear dates", "ext");
+  box(s, 0.5, 2.95, 1.75, 0.6, "CRM / collections", "notes, disputes, promises", "ext");
+  box(s, 2.6, 1.35, 1.7, 2.2, "Connector", "Nightly batch extract (default) · REST API · read replica · events only where justified", "prop");
+  [1.65, 2.45, 3.25].forEach(y => arr(s, 2.27, y, 2.58, y));
+  const ig = [["Staging", "raw copy, kept 30 days or per policy", "prop"], ["Validate", "quality rules Q1 to Q13 (built)", "int"], ["Match", "customer ID + invoice ID", "prop"], ["Features", "same code as prototype (built)", "int"]];
+  ig.forEach(([h, b, k], i) => { const x = 4.65 + i * 1.23; box(s, x, 1.85, 1.1, 1.2, h, b, k); if (i < 3) arr(s, x + 1.11, 2.45, x + 1.22, 2.45); });
+  arr(s, 4.32, 2.45, 4.63, 2.45);
+  box(s, 4.65, 3.35, 4.85, 0.45, "On failure: quarantine bad rows · alert · keep yesterday's scores · retry", null, "prop");
+  s.addTable([[{ text: "Data", options: { bold: true, fill: { color: HEX.mist } } }, { text: "Origin", options: { bold: true, fill: { color: HEX.mist } } }, { text: "Frequency", options: { bold: true, fill: { color: HEX.mist } } }, { text: "Match key", options: { bold: true, fill: { color: HEX.mist } } }],
+    ["Open and paid invoices", "ERP / billing", "Nightly", "Invoice ID"], ["Clear dates", "Payment history", "Nightly", "Invoice ID"], ["Customer terms, segment", "Customer master", "Daily or on change", "Customer ID"], ["Collector notes", "CRM / collections", "Nightly (for the 10-day check)", "Customer + invoice ID"]],
+    { x: 0.5, y: 3.95, w: 9.0, colW: [2.4, 2.1, 2.5, 2.0], fontSize: 10, color: HEX.ink, border: { type: "solid", color: HEX.grid, pt: 0.5 }, rowH: 0.25, fontFace: "Calibri" });
+  s.addNotes("This is proposed; the prototype has no connectors. Example: an ERP billing system provides invoices, terms and amounts; a payment-history source provides clear dates; CRM or collections provides notes for the 10-day check. Our default recommendation is a nightly read-only batch extract, because the model scores once a day; REST APIs or a database read replica fit where the client prefers them, and event-driven feeds only where same-day re-scoring is justified. Data lands in staging, then passes the same quality rules Q1 to Q13 we already run in code, then records are matched on customer ID and invoice ID, then features are built with the same code as the prototype. Failure handling: bad rows are quarantined, the team is alerted, yesterday's scores stay visible and the load retries. The table lists what data is needed, where it comes from, how often and how it is matched. Retention periods are placeholders for the client's policy.");
+
+  // 21 Deployment
+  s = content("Enterprise deployment architecture", "Backup");
+  tag(s, PROP);
+  [["Cloud", "Managed hosting in the client's cloud account"], ["On-premises", "Client data centre, inside its network"], ["Hybrid", "Data stays on-premises; app or model in cloud"]].forEach(([h, b], i) => { const x = 0.5 + i * 1.5; card(s, 0.5, 1.3 + i * 1.2, 2.8, 1.05, MIST); T(s, h, { x: 0.65, y: 1.36 + i * 1.2, w: 2.5, h: 0.3, fontSize: 13, bold: true, color: NAVY }); T(s, b, { x: 0.65, y: 1.68 + i * 1.2, w: 2.5, h: 0.6, fontSize: 11 }); });
+  bound(s, 3.55, 1.25, 5.95, 3.7, "Logical deployment (any of the three)", AMB);
+  box(s, 3.75, 1.6, 1.4, 0.5, "Users (SSO)", null, "ext");
+  box(s, 5.35, 1.6, 1.6, 0.5, "Load balancer (if needed)", null, "prop");
+  box(s, 7.15, 1.6, 2.15, 0.5, "App hosting", null, "prop");
+  box(s, 7.15, 2.45, 2.15, 0.5, "Inference service", null, "prop");
+  box(s, 7.15, 3.3, 2.15, 0.5, "Database + backups", null, "prop");
+  box(s, 3.75, 2.45, 3.2, 1.35, "Secure connectivity", "Private network link to client data sources; no public endpoints for data", "prop");
+  arr(s, 5.17, 1.85, 5.33, 1.85); arr(s, 6.97, 1.85, 7.13, 1.85); arr(s, 8.22, 2.12, 8.22, 2.43); arr(s, 8.22, 2.97, 8.22, 3.28); arr(s, 6.97, 3.12, 7.13, 2.75);
+  [["Dev", SLATE], ["Test", AMB], ["Prod", TEAL]].forEach(([e, col], i) => pill(s, 3.75 + i * 1.1, 4.15, 0.95, e, col));
+  T(s, "Separate environments; promote only after gates pass", { x: 7.1, y: 4.1, w: 2.3, h: 0.45, fontSize: 10, color: SLATE });
+  T(s, "Final choice depends on client infrastructure, regulation, data residency, security policy and operations. No provider is assumed.", { x: 0.5, y: 4.98, w: 9, h: 0.25, fontSize: 10.5, italic: true, color: SLATE });
+  s.addNotes("Three deployment patterns, all proposed. Cloud: managed hosting in the client's own cloud account. On-premises: inside the client's data centre. Hybrid: data stays on-premises and only the app or the model runs in the cloud, a common answer to data-residency rules. The logical deployment on the right is the same for all three: users sign in through single sign-on, an optional load balancer, the app host, an inference service that runs score(), and a database with backups, connected to client data over a private link. Dev, test and production environments are separate, and a change moves forward only after its gates pass. We do not assume a provider: the current prototype runs on Streamlit Community Cloud only because it uses public data. Likely question: how big does it need to be? A nightly batch of tens of thousands of invoices is small; sizing is not confirmed in project materials and belongs in discovery.");
+
+  // 22 Security
+  s = content("Enterprise security and governance", "Backup");
+  tag(s, PROP);
+  const rings = [["Identity and access", "SSO · role-based access: collector, manager, admin, model owner", NAVY], ["Application", "Human approval for actions · audit log of drafts and decisions", TEAL], ["Data", "Encryption in transit and at rest · masking · retention policy", "1D5F74"], ["Network and secrets", "Private network · secrets vault · access monitoring", SLATE]];
+  rings.forEach(([h, b, col], i) => { const inset = i * 0.28; s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.5 + inset, y: 1.25 + inset, w: 5.0 - 2 * inset, h: 3.7 - 2 * inset, rectRadius: 0.08, fill: { color: i === 3 ? MIST : WHITE }, line: { color: col, width: 1.25 } }); T(s, h + ": " + b, { x: 0.62 + inset, y: 1.28 + inset, w: 4.75 - 2 * inset, h: 0.27, fontSize: 9.5, bold: true, color: col }); });
+  box(s, 1.95, 2.95, 2.1, 0.75, "Model governance", "model cards, approval, fairness check", "key");
+  card(s, 5.75, 1.25, 3.75, 1.75, "DCEFEA");
+  bullets(s, [{ text: "Already in the prototype", options: { bold: true, color: TEAL } }, "Password gate from a secret, not in code", "Customer names masked; no raw data in git", "Simulated send only; a person approves each draft", "Model cards with data SHA-256; fairness check"], { x: 5.9, y: 1.3, w: 3.5, h: 1.68, fontSize: 10.5, paraSpaceAfter: 2 });
+  card(s, 5.75, 3.15, 3.75, 1.8, MIST);
+  bullets(s, [{ text: "Needed for a client", options: { bold: true, color: AMB } }, "SSO and role-based access", "Encryption, key management, secrets vault", "Audit log, retention, access monitoring", "Model approval board before each release"], { x: 5.9, y: 3.2, w: 3.5, h: 1.72, fontSize: 10.5, paraSpaceAfter: 2 });
+  s.addNotes("Read the rings from the outside in: network and secrets, data, application, identity and access, with model governance at the core. Controls a client deployment would need: single sign-on with roles for collectors, managers, administrators and the model owner; encryption in transit and at rest with managed keys; a secrets vault; private networking; masking of customer data; retention rules; access monitoring; an audit log of every draft, approval and decision; model governance with model cards, an approval step and the fairness check; and human approval for any customer contact. What already exists in the prototype is on the green card: a password gate whose secret is set outside the code, masked names and no raw data in git, drafts only with nothing sent, and model cards with data hashes plus a fairness report. Everything else is proposed.");
+
+  // 23 MLOps
+  s = content("MLOps and application operations", "Backup");
+  tag(s, PROP);
+  const loop = [["Train", 0.7, 1.4], ["Register", 2.3, 1.4], ["Validate", 3.9, 1.4], ["Deploy", 3.9, 2.85], ["Monitor", 2.3, 2.85], ["Collect outcomes", 0.7, 2.85]];
+  loop.forEach(([t, x, y], i) => box(s, x, y, 1.35, 0.62, t, ["data + code version", "version + model card", "time split, fairness, sign-off", "promote, keep previous", "drift, calibration, data", "paid date vs prediction"][i], i === 0 || i === 2 ? "int" : "prop"));
+  arr(s, 2.07, 1.71, 2.28, 1.71); arr(s, 3.67, 1.71, 3.88, 1.71); arr(s, 4.575, 2.04, 4.575, 2.83); arr(s, 3.88, 3.16, 3.67, 3.16); arr(s, 2.28, 3.16, 2.07, 3.16); arr(s, 1.375, 2.83, 1.375, 2.04);
+  T(s, "Rollback: re-deploy the previous registered version", { x: 0.7, y: 3.65, w: 4.6, h: 0.3, fontSize: 10.5, italic: true, color: AMB });
+  T(s, "Retrain monthly or when drift is detected", { x: 0.7, y: 3.95, w: 4.6, h: 0.3, fontSize: 10.5, italic: true, color: SLATE });
+  card(s, 5.6, 1.25, 3.9, 1.7, "DCEFEA");
+  bullets(s, [{ text: "Built today", options: { bold: true, color: TEAL } }, "MLflow experiment tracking", "Frozen models with cards and hashes", "Single, frozen test evaluation", "281 automated tests incl. leakage rules"], { x: 5.75, y: 1.3, w: 3.6, h: 1.62, fontSize: 10.5, paraSpaceAfter: 2 });
+  card(s, 5.6, 3.1, 3.9, 1.85, MIST);
+  bullets(s, [{ text: "Application operations (proposed)", options: { bold: true, color: AMB } }, "App and API health, error logging", "Data pipeline monitoring and alerts", "Fallback when scoring fails: show last scores", "Database backup, recovery, availability targets"], { x: 5.75, y: 3.15, w: 3.6, h: 1.78, fontSize: 10.5, paraSpaceAfter: 2 });
+  legend(s);
+  s.addNotes("The loop on the left is the model lifecycle. Train with versioned data and code; register the model with its version and model card; validate on a time split with the fairness check and a sign-off; deploy while keeping the previous version ready; monitor drift, calibration and data quality; collect actual payment outcomes and compare them with what was predicted, which is the evidence for retraining. Rollback means re-deploying the previous registered version. Built today: MLflow tracking, frozen models with cards and hashes, a single frozen test evaluation and 281 automated tests, including the leakage rules. Proposed: a model registry, monitoring, alerts, the outcome feedback loop and the operational items on the right. The monthly retraining cadence is a starting point to agree with the client.");
+
   // ROI method
   s = content("How we estimate ROI, without client figures", "Backup");
   tag(s, PROP);
@@ -247,6 +442,17 @@ async function icon(Comp, color) {
   bullets(s, [{ text: "Conditions and caveats", options: { bold: true, color: AMB } }, "Client agrees which business is in scope", "Early contact allowed by regulation and broker agreements", "Built from IT data plus typical planning assumptions, each labelled; not yet confirmed by Finance", "Accuracy from public B2B invoices: re-measured on client data", "Final ROI recalculated from pilot results at the last gate", "Client figures entered offline, inside company systems"], { x: 3.85, y: 2.92, w: 5.55, h: 2.0, fontSize: 10.5, paraSpaceAfter: 2 });
   s.addNotes("How we estimate return without showing any client totals. Three yearly figures come from IT systems: cancellation notices sent, premium on those notices and accounts with at least one late payment. They are entered offline into an Excel calculator, together with the model's test accuracy and planning assumptions in low, middle and high cases: early-contact success, cost per notice and per reinstatement, cost of capital, write-off rate, collector time and running cost. Each assumption is labelled; only cost of capital and agency fees are common rules of thumb, the rest are planning assumptions to replace in the pilot. The calculator returns net benefit, ROI and the break-even success rate. We lead with break-even because it answers what must be true for the solution to pay off without exposing client figures. The conditions on the right matter: the client must agree the scope of business, early contact must be allowed, and the final ROI is recalculated from measured pilot results.");
 
+  // 24 Roadmap
+  s = content("Production implementation roadmap", "Backup");
+  tag(s, PROP);
+  const ph = [["Discovery", "Scope, owners, success measures"], ["Data assessment", "Source systems, quality, history depth"], ["Integration + validation", "Connectors, quality rules"], ["Security + architecture", "Design approved"], ["Client customization", "Settings + client features, chosen in discovery"], ["Model validation", "Retrain + test on client data"], ["Integration testing", "End to end, failures"], ["User acceptance", "Collectors try it"], ["Controlled pilot", "One team, measure outcomes"], ["Production", "Go-live, support"], ["Monitor + improve", "Drift, retraining"]];
+  ph.forEach(([h, b], i) => { const row = Math.floor(i / 4), col = i % 4, x = 0.5 + col * 2.3, y = 1.3 + row * 1.2; box(s, x, y, 2.05, 0.85, (i + 1) + ". " + h, b, i === 8 ? "key" : "prop"); if (col < 3 && i < 10) arr(s, x + 2.06, y + 0.425, x + 2.29, y + 0.425); });
+  arr(s, 7.4, 2.17, 7.4, 2.3); arr(s, 7.4, 2.3, 1.5, 2.3); arr(s, 1.5, 2.3, 1.5, 2.48);
+  arr(s, 7.4, 3.37, 7.4, 3.5); arr(s, 7.4, 3.5, 1.5, 3.5); arr(s, 1.5, 3.5, 1.5, 3.68);
+  [["Gate: security approval", 4], ["Gate: model beats rule on client data", 6], ["Gate: UAT sign-off", 8], ["Gate: pilot results", 9]].forEach(([g, after], i) => pill(s, 7.4, 3.62 + i * 0.33, 2.1, g, NAVY, 9));
+  T(s, "No dates or costs: these depend on discovery.", { x: 0.5, y: 4.68, w: 4.3, h: 0.3, fontSize: 10.5, italic: true, color: SLATE });
+  s.addNotes("Eleven phases from the brief, in order, with no dates or costs because those depend on discovery. Discovery and data assessment come first: which systems hold invoices, payments and notes, how clean they are and how much history exists. Then integration and validation, using the quality rules we already have. Gate one: security and architecture approval. Customization covers the client's payment terms, grace period and labels. Model validation retrains and tests on the client's own recent invoices; gate two is that the model beats a simple rule on their data, and that the notes model beats the history-only model before it is switched on. Integration testing and user acceptance follow, with a UAT sign-off gate. The controlled pilot with one collections team is where business benefits are finally measured; its results are the last gate before production. Then monitoring and continuous improvement.");
+
   // 25 Risks
   s = content("Risks, limitations and mitigations", "Backup");
   s.addTable([[{ text: "Risk", options: { bold: true, color: WHITE, fill: { color: HEX.navy } } }, { text: "Existing control (prototype)", options: { bold: true, color: WHITE, fill: { color: HEX.teal } } }, { text: "Future recommendation", options: { bold: true, color: WHITE, fill: { color: HEX.amber } } }],
@@ -254,6 +460,23 @@ async function icon(Comp, color) {
     { x: 0.5, y: 1.05, w: 9.0, colW: [2.4, 3.3, 3.3], fontSize: 10, color: HEX.ink, border: { type: "solid", color: HEX.grid, pt: 0.5 }, rowH: 0.38, fontFace: "Calibri" });
   s.addNotes("Each row pairs a realistic risk with what the prototype already does and what we recommend next. Thin history: the model knows when history is missing, and those invoices are routed to review. Drift: the test on later months shows it held up over time, but production needs monitoring and retraining. Data quality: rules already stop the run on bad data. False predictions: a person approves every action and cut-offs are adjustable. Fairness: five groups fail our rule today; we route them to review rather than hide it, and the fix is per-group cut-offs or retraining with fairness limits. Integration has no control today because there are no connectors. Security today is a password gate, masking and no automatic sending. Adoption depends on a pilot with real collectors. Synthetic notes are the biggest caveat for Stage 2.");
 
+  s = content("Evidence screens from the app", "Backup");
+  shot(s, "evid_curve", 0.5, 1.0, 4.4, 3.9); shot(s, "evid_bars", 5.1, 1.0, 4.4, 3.9);
+  T(s, "Left: catch curve on the test set. Right: what pushes estimates toward late (red) or on time (green).", { x: 0.5, y: 4.95, w: 9, h: 0.25, fontSize: 10, color: SLATE });
+  s.addNotes("Two real screens from the Evidence and charts page. Left: if the team works invoices from riskiest to least risky, the solid line shows the share of late invoices reached; at 20% of invoices it reaches 64%, against 20% for random order. Right: the model's own weights, showing which inputs push toward late and which toward on time across the model. Both use the test set with real outcomes.");
+
+  s = content("ROI calculator, illustrative sample inputs", "Backup");
+  s.addImage({ path: "/home/claude/roi/ROI_snapshot_example.png", x: 2.2, y: 0.98, w: 5.6, h: 5.6 * 1091 / 1572, altText: "ROI calculator with sample inputs" });
+  s.addShape(pres.shapes.RECTANGLE, { x: 2.2, y: 0.98, w: 5.6, h: 5.6 * 1091 / 1572, fill: { type: "none" }, line: { color: HEX.grid, width: 0.75 } });
+  T(s, "Illustrative example with sample inputs, not client figures. Actual figures are entered offline from IT data.", { x: 0.5, y: 5.3 - 0.32, w: 9, h: 0.25, fontSize: 10, italic: true, color: SLATE, align: "center" });
+  s.addNotes("The Excel calculator itself, filled with sample inputs only: 10,000 notices, $50 million premium and 8,000 late-payment accounts. Blue cells are assumptions, yellow cells are the three inputs, results are formulas. With these sample inputs the middle case returns about $107,000 net benefit a year and breaks even at 13% early-contact success; the low case is negative, which shows when the solution would not pay. Real client figures stay offline.");
+
+  s = content("Technology, files and open gaps", "Backup");
+  card(s, 0.5, 1.05, 4.35, 3.95, MIST);
+  bullets(s, [{ text: "Technology actually used", options: { bold: true, color: NAVY } }, "Python, pandas, NumPy", "scikit-learn 1.9 (logistic regression)", "XGBoost 3.4 (comparison only)", "MLflow 3.18 (experiment tracking)", "Streamlit 1.67 (app), joblib (models)", "Anthropic Claude API (Haiku) for drafts and call briefs, masked fields only", "pytest: 410 tests", "Hosting: Streamlit Community Cloud from a private GitHub repo", "Key files: src/model/predict.py, app/precompute.py, docs/data_contract.md, reports/evaluation/metrics.json"], { x: 0.65, y: 1.12, w: 4.1, h: 3.85, fontSize: 11, paraSpaceAfter: 2 });
+  card(s, 5.15, 1.05, 4.35, 3.95, "FBEFD9");
+  bullets(s, [{ text: "[" + NC + "]", options: { bold: true, color: AMB } }, "API endpoints: none exist", "Database schema: none exists", "Hyperparameter search details", "Per-invoice outcome view in the app", "Risk trends over time", "Infrastructure sizing for a client", "Real collector notes and their effect", "Business impact (cash, effort): needs a pilot"], { x: 5.3, y: 1.12, w: 4.1, h: 3.85, fontSize: 11, paraSpaceAfter: 2 });
+  s.addNotes("For technical reviewers: the left card lists only technology the project actually uses, with versions from requirements.txt. boto3 and SHAP are listed in requirements but not used by the app. The right card lists gaps we have deliberately not filled with assumptions: there are no API endpoints or database schema because the prototype has neither; hyperparameter search details, a per-invoice outcome view, trends over time and client sizing are not confirmed; and the effect of real notes and the business impact can only be measured with client data in a pilot.");
   await pres.writeFile({ fileName: "/home/claude/deck/late_payment_5min.pptx" });
   await applyTheme("/home/claude/deck/late_payment_5min.pptx", THEME);
   console.log("ok");
