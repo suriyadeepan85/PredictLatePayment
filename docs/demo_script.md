@@ -1,6 +1,6 @@
 # Demo script: Late Payment Risk (4 minutes, deck plus live app)
 
-Slot: 4 minutes presenting, then 2 minutes of questions. Present from the full deck (`docs/presentation/late_payment_full.pptx`), but show only slides 3, 4, 12, 5 and 33. Every other slide is a backup for questions. Numbers below were checked in the app on Dec 16, 2026.
+Slot: 4 minutes presenting, then 2 minutes of questions. Present the frozen deck exactly as uploaded to the portal (`docs/presentation/late_payment_full.pptx`, Dec 1); the AI drafts and call brief were added after it was frozen and are shown live only, but show only slides 3, 4, 12, 5 and 33. Every other slide is a backup for questions. Numbers below were checked in the app on Dec 16, 2026.
 
 ## Before the slot (15 minutes ahead)
 1. Open the live app, enter the password, then in the sidebar pick **10-day check: the IBM set** and click **Lock**.
