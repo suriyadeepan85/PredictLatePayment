@@ -1,16 +1,18 @@
-# Recording guide: Late Payment Prediction (about 9 to 10 minutes)
+# Recording guide: Late Payment Prediction (about 11 to 12 minutes)
 
-One video: slides 1 to 12 of `late_payment_recording.pptx`, with the live app demo during slide 6. The script to read is in each slide's speaker notes. Anything in [brackets] is an instruction, not something to say. Slides 13 to 38 are backup slides for questions and are not presented.
+One video: slides 1 to 15 of `late_payment_recording.pptx`, with the live app demo during slide 7. The script to read is in each slide's speaker notes. Anything in [brackets] is an instruction, not something to say. Slides 16 onward are backup slides for questions and are not presented.
 
 ## Timing
 | Part | Slides | Time |
 |---|---|---|
 | Opening, why we built it, problem, solution, what's different | 1 to 5 | 2:40 |
-| Real example, then the live demo | 6 | 3:00 |
-| Results and benefits | 7 to 8 | 1:20 |
-| Industry trends, where it fits, reuse | 9 to 11 | 1:50 |
-| Close | 12 | 0:40 |
-| **Total** | | **about 9 to 10 minutes** |
+| How the model works | 6 | 0:50 |
+| Real example, then the live demo | 7 | 3:10 |
+| Results and benefits | 8 to 9 | 1:20 |
+| ROI and the pilot | 10 to 11 | 1:40 |
+| Industry trends, where it fits, reuse | 12 to 14 | 1:50 |
+| Close | 15 | 0:40 |
+| **Total** | | **about 11 to 12 minutes** |
 
 ## 5-minute version
 Use `late_payment_5min.pptx`: 7 slides, about 2.5 minutes of speaking plus about 2 minutes in the app. The demo (during slide 4) shows only invoice 8401420623: the 48% to 83% jump, the reason, and the call brief. Then type 5 and press Enter. Slides 8 to 39 are backup.
@@ -37,8 +39,8 @@ Open Clipchamp → Record & create → **Screen and camera** (or **Screen**) →
 
 **C. PowerPoint's own Record** is not suitable: it records the slides only, not the browser demo.
 
-## The demo path (during slide 6), click by click
-The words to say are in slide 6's notes, after the real-example part.
+## The demo path (during slide 7), click by click
+The words to say are in slide 7's notes, after the real-example part.
 
 1. Alt+Tab to the browser. You are on **Today's run** (already run). Point at High, Medium and Low.
 2. **Invoices**. Top row: invoice **8401420623**. Open it.
@@ -50,7 +52,7 @@ The words to say are in slide 6's notes, after the real-example part.
 8. Click **AI draft**. Scroll through the email.
 9. Click **Approve**, then **Send (simulated)**.
 10. Go to **Actions**: worklist, Outbox, action log.
-11. Alt+Tab to PowerPoint, type **7**, press Enter.
+11. Alt+Tab to PowerPoint, type **8**, press Enter.
 
 ## Tips
 - Speak a little slower than feels natural, and pause for a second after each slide change.
