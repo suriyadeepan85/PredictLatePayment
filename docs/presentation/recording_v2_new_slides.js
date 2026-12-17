@@ -36,3 +36,14 @@
   s = content("Can other teams use it?", "Main");
   bullets(s, ["Yes. The app and the model are separate, and the settings (reason words, message templates, AI prompts, cut-offs) live in files.", "It already runs on two different public datasets.", "For a new team: map their invoice fields, set their grace period, retrain on their history, and pilot with one group.", "It fits any team that bills by invoice: other insurers, utilities, telecom, distribution."], { x: 0.5, y: 1.15, w: 8.8, h: 3.6, fontSize: 17, paraSpaceAfter: 14 });
   s.addNotes(__NOTES__);
+// @@value
+  s = content("Value, and where it fits", "Main");
+  [["For the client", ["Cash comes in earlier; fewer cancellation notices", "Collectors focus on the invoices that need it"], TEAL, 0.5, 1.05],
+   ["For Cognizant", ["A new AI service in billing accounts we already support", "A reusable build for the next team"], NAVY, 5.1, 1.05],
+   ["Where it fits", ["Big platforms (HighRadius, Microsoft Dynamics) already predict late payments", "Ours is a lighter layer beside the client's billing system, built for insurance, using the notes"], AMB, 0.5, 3.0],
+   ["Reuse", ["Settings in files; already runs on two datasets", "Any team that bills by invoice"], GRN, 5.1, 3.0]].forEach(([h, items, col, x, y]) => {
+    T(s, h, { x, y, w: 4.4, h: 0.35, fontSize: 15, bold: true, color: col });
+    bullets(s, items, { x, y: y + 0.4, w: 4.3, h: 1.45, fontSize: 13, paraSpaceAfter: 6 });
+  });
+  T(s, "Receivables automation: about a $5 billion market, growing around 13% a year (Grand View Research).", { x: 0.5, y: 4.85, w: 9, h: 0.3, fontSize: 10.5, italic: true, color: SLATE });
+  s.addNotes(__NOTES__);

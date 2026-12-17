@@ -12,6 +12,9 @@ One video: slides 1 to 12 of `late_payment_recording.pptx`, with the live app de
 | Close | 12 | 0:40 |
 | **Total** | | **about 9 to 10 minutes** |
 
+## 5-minute version
+Use `late_payment_5min.pptx`: 7 slides, about 2.5 minutes of speaking plus about 2 minutes in the app. The demo (during slide 4) shows only invoice 8401420623: the 48% to 83% jump, the reason, and the call brief. Then type 5 and press Enter. Slides 8 to 19 are backup.
+
 ## Tonight, before recording (15 minutes)
 1. **Check the AI works.** In Streamlit Cloud, Settings → Secrets must have `ANTHROPIC_API_KEY`. Open invoice 3922850581 and click **AI draft** once. If you see an AI draft, you are set. If it says **AI unavailable: template used**, the key is missing or wrong: fix it, or keep going and say "without the AI service it falls back to a template".
 2. **Warm the app.** Log in, pick **10-day check: the IBM set**, click **Lock**, go to **Today's run**, click **Run today's batch**. Leave the tab open.

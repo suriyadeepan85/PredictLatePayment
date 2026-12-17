@@ -27,7 +27,7 @@ rep("arch", '["Reminder draft", "template, no AI call"]', '["Drafts and call bri
 rep("arch", "No API layer and no database in the prototype: the app reads pre-computed files.", "No database in the prototype: the app reads pre-computed files. Its only outside call is the optional Claude API, with masked fields.")
 rep("arch", "show logistic-regression reasons and fill a reminder template.", "show logistic-regression reasons, and write reminder drafts and call briefs, from a template or through the Claude API using masked fields only.")
 new = (here / "recording_v2_new_slides.js").read_text()
-parts = {k: v.replace("__NOTES__", json.dumps(N[k])) for k, v in re.findall(r"// @@(\w+)\n(.*?)(?=// @@|\Z)", new, flags=re.S)}
+parts = {k: v.replace("__NOTES__", json.dumps(N.get(k, ""))) for k, v in re.findall(r"// @@(\w+)\n(.*?)(?=// @@|\Z)", new, flags=re.S)}
 backup = '''  pres.addSection({ title: "Backup" });
   s = pres.addSlide({ masterName: "DIVIDER", sectionTitle: "Backup" });
   s.addText("Backup slides", { placeholder: "title" });
