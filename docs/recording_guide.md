@@ -1,19 +1,16 @@
-# Recording guide: Late Payment Prediction (about 11 minutes)
+# Recording guide: Late Payment Prediction (about 9 to 10 minutes)
 
-One video: slides 1 to 14 of `late_payment_recording.pptx`, with the live app demo on slide 6. The script to read is in each slide's speaker notes. Anything in [brackets] is an instruction, not something to say. Slides 15 to 42 are the appendix and are not presented.
+One video: slides 1 to 12 of `late_payment_recording.pptx`, with the live app demo during slide 6. The script to read is in each slide's speaker notes. Anything in [brackets] is an instruction, not something to say. Slides 13 to 18 are backup slides for questions and are not presented.
 
 ## Timing
 | Part | Slides | Time |
 |---|---|---|
-| Opening, problem, solution, what is new | 1 to 4 | 2:20 |
-| Two-stage example | 5 | 0:40 |
-| Live demo | 6 | 2:30 |
-| Results and benefits | 7 to 8 | 1:30 |
-| Trends, competitors, market, ROI | 9 to 12 | 3:10 |
-| Reuse and close | 13 to 14 | 1:25 |
-| **Total** | | **about 11:30** |
-
-If the video must be shorter, skip slide 5 (the demo shows the same invoice) and slide 12 (ROI): about 10 minutes.
+| Opening, why we built it, problem, solution, what's different | 1 to 5 | 2:40 |
+| Real example, then the live demo | 6 | 3:00 |
+| Results and benefits | 7 to 8 | 1:20 |
+| Industry trends, where it fits, reuse | 9 to 11 | 1:50 |
+| Close | 12 | 0:40 |
+| **Total** | | **about 9 to 10 minutes** |
 
 ## Tonight, before recording (15 minutes)
 1. **Check the AI works.** In Streamlit Cloud, Settings → Secrets must have `ANTHROPIC_API_KEY`. Open invoice 3922850581 and click **AI draft** once. If you see an AI draft, you are set. If it says **AI unavailable: template used**, the key is missing or wrong: fix it, or keep going and say "without the AI service it falls back to a template".
@@ -37,8 +34,8 @@ Open Clipchamp → Record & create → **Screen and camera** (or **Screen**) →
 
 **C. PowerPoint's own Record** is not suitable: it records the slides only, not the browser demo.
 
-## The demo path (slide 6), click by click
-The words to say are in slide 6's notes.
+## The demo path (during slide 6), click by click
+The words to say are in slide 6's notes, after the real-example part.
 
 1. Alt+Tab to the browser. You are on **Today's run** (already run). Point at High, Medium and Low.
 2. **Invoices**. Top row: invoice **8401420623**. Open it.
