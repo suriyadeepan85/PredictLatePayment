@@ -47,3 +47,22 @@
   });
   T(s, "Receivables automation: about a $5 billion market, growing around 13% a year (Grand View Research).", { x: 0.5, y: 4.85, w: 9, h: 0.3, fontSize: 10.5, italic: true, color: SLATE });
   s.addNotes(__NOTES__);
+// @@model
+  s = content("How the model works, in plain terms", "Main");
+  T(s, "Learned once, ahead of time", { x: 0.5, y: 1.05, w: 4.3, h: 0.3, fontSize: 12, bold: true, color: SLATE, align: "center" });
+  T(s, "Run every day", { x: 5.2, y: 1.05, w: 4.3, h: 0.3, fontSize: 12, bold: true, color: SLATE, align: "center" });
+  box(s, 0.5, 1.45, 1.95, 1.15, "Past invoices", "Already paid, so we know which were late", "int");
+  arr(s, 2.47, 2.025, 2.83, 2.025);
+  box(s, 2.85, 1.45, 1.95, 1.15, "The model learns", "Which patterns usually come before a late payment", "key");
+  arr(s, 4.82, 2.025, 5.18, 2.025);
+  box(s, 5.2, 1.45, 1.95, 1.15, "Today's open invoices", "Not paid yet, outcome unknown", "int");
+  arr(s, 7.17, 2.025, 7.53, 2.025);
+  box(s, 7.55, 1.45, 1.95, 1.15, "For each invoice", "Chance of late payment, with the reasons", "navy");
+  bullets(s, ["Patterns are things like how often this customer paid late before, their payment terms, and what the notes say.", "The model is not changed when it scores today's invoices; it only applies what it learned.", "We checked it on later invoices it had never seen. That is where the results come from."], { x: 0.5, y: 2.95, w: 9, h: 1.9, fontSize: 14, paraSpaceAfter: 9 });
+  s.addNotes(__NOTES__);
+
+// @@pilot
+  s = content("Before investing: prove it in a pilot", "Main");
+  bullets(s, [{ text: "1.  Get access to a data science workspace inside the client's environment", options: {} }, { text: "2.  Build the dataset from the client's systems: invoices, payments and collector notes", options: {} }, { text: "3.  Train on past invoices, then test on recent invoices the model has never seen", options: {} }, { text: "4.  Check it beats a simple rule, and that the notes really add value", options: {} }, { text: "5.  Run it with one collections team and measure cash and effort", options: {} }, { text: "6.  Re-run the ROI with the measured results, then decide", options: {} }], { x: 0.5, y: 1.1, w: 9, h: 3.3, fontSize: 16, paraSpaceAfter: 10 });
+  T(s, "Each step is a go or no-go, so little is spent until the client's own data shows it works.", { x: 0.5, y: 4.5, w: 9, h: 0.4, fontSize: 14, bold: true, color: TEAL });
+  s.addNotes(__NOTES__);
