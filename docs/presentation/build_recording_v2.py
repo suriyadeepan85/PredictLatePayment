@@ -24,6 +24,9 @@ for k in ("title", "problem", "solution", "twostage", "stake", "close", "roi"):
 rep("title", 'T(s, "Business problem · The application · Technical build · Enterprise implementation", { x: 0.6, y: 3.7, w: 5.6, h: 0.4, fontSize: 12, color: "9FB6C8" });\n', "")
 rep("title", "November 2026", "December 2026")
 rep("solution", "A ranked worklist, a suggested action and a reminder draft that a person approves", "A ranked worklist, a suggested action, and a reminder or call brief that a person approves")
+rep("problem", "Disputes and missing POs found late", "Disputes and billing issues found late")
+rep("stake", "Clears disputes and missing POs sooner", "Clears disputes and billing issues sooner")
+rep("predact", "Suggested: the action word and a reminder draft filled from a template; the prototype makes no AI call to write it, and it limits drafts to five per session.", "Suggested: the action word and a reminder draft or call brief, from a template or written by the Claude API from masked fields, with code checks and a session limit.")
 rep("close", "Working app: two checks, reasons, bands, exposure, drafts with human approval, evidence pages", "Working app: two checks, reasons, bands, reminder and call brief with human approval")
 rep("arch", '["Reminder draft", "template, no AI call"]', '["Drafts and call brief", "template, or Claude API (masked)"]')
 rep("arch", "No API layer and no database in the prototype: the app reads pre-computed files.", "No database in the prototype: the app reads pre-computed files. Its only outside call is the optional Claude API, with masked fields.")
@@ -39,9 +42,9 @@ backup = '''  pres.addSection({ title: "Backup" });
   s.addText("Backup slides", { placeholder: "title" });
   s.addText("For questions: the app pages, the technical build, enterprise rollout, risks and evidence.", { placeholder: "body" });'''
 body = [header, '  pres.addSection({ title: "Main" });', blk["title"], parts["story"], blk["problem"], blk["solution"], parts["diff"], parts["model"], blk["twostage"],
-        blk["stake"], parts["benefits"], blk["roi"], parts["pilot"], parts["trends"], parts["fits"], parts["reuse"], blk["close"], backup,
+        blk["stake"], parts["benefits"], blk["roi"], parts["pilot"], parts["trends"], parts["fits"], parts["reuse"], blk["close"], backup, parts["roiexample"],
         blk["overview"], blk["dash"], blk["invdet"], blk["predact"], blk["actions"],
-        blk["arch"], blk["data"], blk["target"], blk["features"], blk["modeldev"], blk["classif"], blk["explain"], blk["evalu"],
+        blk["arch"], blk["data"], parts["datasets"], blk["target"], blk["features"], blk["modeldev"], blk["classif"], blk["explain"], blk["evalu"],
         blk["cur"], blk["client"], blk["integ"], blk["deploy"], blk["sec"], blk["mlops"], blk["road"], blk["risks"], blk["appx"], tail]
 (here / "recording.js").write_text("\n".join(body))
 print("written")
