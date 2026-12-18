@@ -7,5 +7,6 @@
  "value": "For the client, that means cash in earlier and fewer cancellation notices. For Cognizant, a new AI service in accounts we already support.\n\nBig platforms already predict late payments. Ours is a lighter layer beside the client's billing system, built for insurance; notes help but aren't required. It isn't tied to any one billing system, and the method can be followed by other teams.\n\nWe address one part of receivables automation, a market of about five billion dollars.",
  "close": "So: a working app that predicts late payments before the due date, explains why, and helps a person act early. The next step is a pilot with one billing team. Thank you.",
  "datasets": "Backup. Two public datasets. The invoice set is used for the invoice-day check, history only, and that's where the 64 percent result comes from. The IBM set is used for the 10-day check with notes; its notes are synthetic, built around real dispute flags, so the gain from notes is an upper bound.",
- "roiexample": "Backup. Worked example from the ROI template, using its sample inputs. Replace the figures and these notes with your own."
+ "roiexample": "Backup. Worked example from the ROI template, using its sample inputs. Replace the figures and these notes with your own.",
+ "model": "Backup. How the model works, in plain terms: it learns from past paid invoices, then scores today's open invoices, and it was tested on invoices it had never seen."
 }
