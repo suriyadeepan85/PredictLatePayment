@@ -76,17 +76,57 @@ async function icon(Comp, color) {
   s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.6, y: 4.3, w: 5.6, h: 0.42, rectRadius: 0.06, fill: { color: "13496D" }, line: { color: AMB, width: 1 } });
   T(s, [{ text: "Try the live app: ", options: { bold: true, color: "FFFFFF" } }, { text: "late-payment-risk-app.streamlit.app", options: { color: "F2C27B", bold: true, hyperlink: { url: "https://late-payment-risk-app.streamlit.app/" } } }, { text: "   ·   Password: demo2026", options: { bold: true, color: "FFFFFF" } }], { x: 0.75, y: 4.3, w: 5.4, h: 0.42, fontSize: 12, valign: "middle" });
   T(s, "Working prototype on public and synthetic data · December 2026", { x: 0.6, y: 4.85, w: 6, h: 0.3, fontSize: 11, color: "9FB6C8" });
-  s.addNotes("Hi, I'm Suriya.\n\nOur idea is AI-powered late payment prediction.\n\nFind the invoices likely to be paid late. Early enough to act.");
+  s.addNotes("Hi, I'm Suriya.\n\nOur idea: AI-powered late payment prediction. Find the invoices likely to be paid late, early enough to act.");
 
   s = content("Why we built this", "Main");
   bullets(s, ["For any billing business, getting paid on time is a top priority: it is the cash flow.", "Customers already get ample time to pay. Even so, some invoices end up late.", "Often there is a reason we could have seen earlier: a dispute, a billing question, or a concern that was never logged."], { x: 0.5, y: 1.2, w: 8.6, h: 2.3, fontSize: 17, paraSpaceAfter: 12 });
   T(s, "Our question: can we spot those invoices early and act before the due date, so the payment comes in on time?", { x: 0.5, y: 3.7, w: 8.8, h: 0.8, fontSize: 17, bold: true, color: TEAL });
-  s.addNotes("Getting paid on time is cash flow. It matters to every billing business.\n\nCustomers already get plenty of time to pay. Still, some invoices end up late.\n\nOften there's a reason we could have seen earlier. A dispute. A billing question. A concern that was never logged.\n\nSo we asked: can we spot those invoices early, and act before the due date?");
+  s.addNotes("Getting paid on time is cash flow.\n\nCustomers get plenty of time to pay. Still, some invoices end up late.\n\nOften there's a reason we could have seen earlier. A dispute. A billing question. A concern that was never logged.");
 
+
+  // 2 Problem
+  s = content("The problem: delays are found only after the due date", "Main");
+  const life = ["Invoice created", "Invoice delivered", "Payment due date", "Paid or delayed", "Collections follow-up"];
+  life.forEach((t, i) => { const x = 0.5 + i * 1.84; box(s, x, 1.15, 1.6, 0.55, t, null, i >= 3 ? "navy" : "int"); if (i < 4) arr(s, x + 1.62, 1.425, x + 1.82, 1.425); });
+  T(s, "Invoice-to-payment lifecycle", { x: 0.5, y: 0.93, w: 4, h: 0.2, fontSize: 9.5, color: SLATE });
+  const lane = (y, label, col, cells, hi) => {
+    T(s, label, { x: 0.5, y: y, w: 1.5, h: 0.75, fontSize: 13, bold: true, color: col, valign: "middle" });
+    cells.forEach((t, i) => { const x = 2.1 + i * 1.88; s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y: y + 0.08, w: 1.72, h: 0.6, rectRadius: 0.05, fill: { color: hi.includes(i) ? (col === RED ? "F6E1DC" : "DCEFEA") : MIST }, line: { type: "none" } }); T(s, t, { x: x + 0.06, y: y + 0.08, w: 1.6, h: 0.6, fontSize: 11, align: "center", valign: "middle" }); if (i < 3) arr(s, x + 1.73, y + 0.38, x + 1.87, y + 0.38); });
+  };
+  lane(2.0, "Before: reactive", RED, ["Invoice goes out, no risk view", "Team waits for the due date", "Payment is late", "Investigation starts after the fact"], [2, 3]);
+  lane(2.95, "After: proactive", TEAL, ["Risk estimated on invoice day", "Re-checked 10 days before due", "Riskiest invoices worked first", "Blockers found before the due date"], [0, 1]);
+  [["Cash arrives later than planned", RED], ["Cash forecasts are less certain", AMB], ["Effort spent on low-risk invoices", SLATE], ["Disputes and billing issues found late", NAVY]].forEach(([t, col], i) => { const x = 0.5 + i * 2.28; card(s, x, 4.05, 2.1, 0.85, MIST); s.addShape(pres.shapes.OVAL, { x: x + 0.15, y: 4.33, w: 0.28, h: 0.28, fill: { color: col }, line: { type: "none" } }); T(s, t, { x: x + 0.55, y: 4.05, w: 1.45, h: 0.85, fontSize: 12, valign: "middle" }); });
+  s.addNotes("Today, it's reactive. The payment is late, and only then does anyone look into it.\n\nWe want to check the risk early, and work the riskiest invoices first.");
+
+  // 3 Solution
+  s = content("Our solution: predict, understand, act early", "Main");
+  [["Predict", "A probability of late payment for every open invoice, on invoice day and again 10 days before due", I.chart, TEAL], ["Understand", "The reasons behind each estimate, in plain words, from the customer's own history", I.search, NAVY], ["Act early", "A ranked worklist, a suggested action, and a reminder or call brief that a person approves", I.bolt, AMB]].forEach(([h, b, img, col], i) => {
+    const x = 0.5 + i * 3.05; card(s, x, 1.15, 2.85, 2.85, MIST); disc(s, x + 1.0, 1.35, 0.8, col, img);
+    T(s, h, { x: x + 0.2, y: 2.25, w: 2.45, h: 0.4, fontSize: 19, bold: true, color: NAVY, align: "center", fontFace: "Cambria" });
+    T(s, b, { x: x + 0.25, y: 2.7, w: 2.35, h: 1.2, fontSize: 13, align: "center" });
+    if (i < 2) arr(s, x + 2.87, 2.55, x + 3.03, 2.55);
+  });
+  card(s, 0.5, 4.2, 9.0, 0.8, "DCEFEA");
+  T(s, [{ text: "Reactive → proactive: ", options: { bold: true, color: TEAL } }, { text: "the question changes from \"who is late?\" to \"who is likely to be late, why, and what should we do first?\"" }], { x: 0.75, y: 4.2, w: 8.5, h: 0.8, fontSize: 14, valign: "middle" });
+  s.addNotes("So the app predicts the chance of late payment. It explains why. And it helps the team act early.\n\nThe main user is the receivables analyst.");
 
   s = content("What's different", "Main");
   bullets(s, ["It checks each invoice twice: on the day it's created, and again 10 days before it's due.", "Where they exist, it also reads customer interaction notes, so a dispute or an untracked concern raises the risk before the payment is late.", "It explains every score in plain words, not just a number.", "Machine learning does the prediction. Generative AI only writes: a reminder email, or a call brief for the receivables team.", "A person approves everything. Nothing is sent automatically."], { x: 0.5, y: 1.15, w: 8.8, h: 3.8, fontSize: 17, paraSpaceAfter: 12 });
-  s.addNotes("The main user is the receivables analyst. They work the list every day.\n\nSo what's different?\n\nWe check each invoice twice. On the day it's created. And ten days before it's due.\n\nIt works on payment history alone. Customer interaction notes, where a client has them, add earlier warning.\n\nEvery score comes with plain reasons.\n\nMachine learning makes the prediction. Generative AI only writes the message. And a person approves everything.\n\nFormal disputes often have their own process. This doesn't replace it. It adds one ranked list across all open invoices, including concerns that were never logged.");
+  s.addNotes("What's different?\n\nWe check each invoice twice: on invoice day, and ten days before it's due.\n\nIt works on payment history alone. Customer interaction notes, where they exist, add earlier warning.\n\nMachine learning predicts. Generative AI only writes. A person approves everything.");
+
+
+  s = content("How the model works, in plain terms", "Main");
+  T(s, "Learned once, ahead of time", { x: 0.5, y: 1.05, w: 4.3, h: 0.3, fontSize: 12, bold: true, color: SLATE, align: "center" });
+  T(s, "Run every day", { x: 5.2, y: 1.05, w: 4.3, h: 0.3, fontSize: 12, bold: true, color: SLATE, align: "center" });
+  box(s, 0.5, 1.45, 1.95, 1.15, "Past invoices", "Already paid, so we know which were late", "int");
+  arr(s, 2.47, 2.025, 2.83, 2.025);
+  box(s, 2.85, 1.45, 1.95, 1.15, "The model learns", "Which patterns usually come before a late payment", "key");
+  arr(s, 4.82, 2.025, 5.18, 2.025);
+  box(s, 5.2, 1.45, 1.95, 1.15, "Today's open invoices", "Not paid yet, outcome unknown", "int");
+  arr(s, 7.17, 2.025, 7.53, 2.025);
+  box(s, 7.55, 1.45, 1.95, 1.15, "For each invoice", "Chance of late payment, with the reasons", "navy");
+  bullets(s, ["Patterns are things like how often this customer paid late before, their payment terms, and what the notes say.", "The model is not changed when it scores today's invoices; it only applies what it learned.", "We checked it on later invoices it had never seen. That is where the results come from."], { x: 0.5, y: 2.95, w: 9, h: 1.9, fontSize: 14, paraSpaceAfter: 9 });
+  s.addNotes("How does the model work?\n\nIt learns from thousands of past, paid invoices. Then it scores today's open invoices, with reasons.\n\nWe tested it on invoices it had never seen.");
 
 
   // 8 Two-stage lifecycle
@@ -102,7 +142,7 @@ async function icon(Comp, color) {
   card(s, 7.4, 2.5, 2.1, 1.75, "FBEFD9");
   T(s, "Risk can rise (this case), fall or stay the same. Notes can move a single score the wrong way.", { x: 7.5, y: 2.55, w: 1.9, h: 1.65, fontSize: 11, valign: "middle" });
   T(s, "Stage 2 notes are synthetic, anchored to real dispute events: the Stage 2 gain is an upper bound. In the prototype, Stage 1 on the invoice set and Stage 2 on the IBM set are separate datasets; this IBM invoice shows both checks.", { x: 0.5, y: 4.4, w: 9, h: 0.6, fontSize: 10.5, color: SLATE });
-  s.addNotes("How do the two checks differ?\n\nOn invoice day, we only know the payment history. Ten days before due, we add everything since. Especially the customer interaction notes, about this invoice or the customer's account, up to that day. And there's still time to fix the issue.\n\nHere's a real example. On invoice day, history alone put it at 48 percent. Medium risk. And history is what drives our tested result.\n\nTen days before due, the notes catch a dispute. It jumps to 83 percent.\n\nLet me show it live.\n\n[Alt+Tab to the browser. The IBM set is locked and today's batch has run. Go to Invoices.]\nThis is the worklist. Riskiest first.\n\n[Open 8401420623.]\nHere's the 48, and the 83. And the reason: a note says the customer thinks they were billed twice.\n\nBecause of the dispute, the app holds back the payment reminder.\n\n[Click Write call brief, open the call brief.]\nInstead, it writes the analyst a call brief. Why it's high risk. The issue. What to ask.\n\nOnly masked details go to the AI. And a person stays in control.\n\n[Alt+Tab back to PowerPoint. Type 5, Enter.]");
+  s.addNotes("Here's a real example. On invoice day, history alone gave it 48 percent. Ten days before due, the notes catch a dispute. It goes to 83 percent.\n\nLet me show you.\n\n[Alt+Tab to the browser. The IBM set is locked and today's batch has run. Go to Invoices.]\nThe worklist, riskiest first.\n\n[Open 8401420623.]\nHere's the 48, and the 83. The note says the customer was billed twice. So the app holds back the reminder.\n\n[Click Write call brief, open the call brief.]\nInstead, it writes the analyst a call brief. Only masked details go to the AI.\n\n[Alt+Tab back to PowerPoint. Type 8, Enter.]");
 
   // 4 Stakeholders
   s = content("Who benefits, and what is measured so far", "Main");
@@ -118,97 +158,76 @@ async function icon(Comp, color) {
   T(s, "of late invoices sit in the riskiest 20% of the list (1,078 of 1,690)", { x: 6.55, y: 2.6, w: 2.8, h: 0.7, fontSize: 12, color: WHITE });
   T(s, "49%", { x: 6.55, y: 3.35, w: 2.8, h: 0.55, fontSize: 28, bold: true, color: AMB, fontFace: "Cambria" });
   T(s, "for a simple rule: \"late last time\" (821 of 1,690)", { x: 6.55, y: 3.9, w: 2.8, h: 0.6, fontSize: 12, color: WHITE });
-  s.addNotes("Does it work?\n\nWe tested it on twelve and a half thousand invoices it had never seen.\n\nThe riskiest twenty percent of the list holds sixty-four percent of the late payments.\n\nA simple 'late last time' rule gets forty-nine percent.");
+  s.addNotes("Does it work?\n\nOn twelve and a half thousand unseen invoices, the riskiest twenty percent holds sixty-four percent of the late payments. A simple rule gets forty-nine.");
 
-  s = content("Value, and where it fits", "Main");
-  [["For the client", ["Cash comes in earlier; fewer cancellation notices", "The receivables team focuses on the invoices that need it"], TEAL, 0.5, 1.05],
-   ["For Cognizant", ["A new AI service in billing accounts we already support", "A method and playbook for the next team"], NAVY, 5.1, 1.05],
-   ["Where it fits", ["Big platforms (HighRadius, Microsoft Dynamics) already predict late payments", "Ours is a lighter layer beside the client's billing system, built for insurance; notes optional"], AMB, 0.5, 3.0],
-   ["Reuse", ["A method other teams can follow; not tied to one billing system", "Any team that bills by invoice"], GRN, 5.1, 3.0]].forEach(([h, items, col, x, y]) => {
-    T(s, h, { x, y, w: 4.4, h: 0.35, fontSize: 15, bold: true, color: col });
-    bullets(s, items, { x, y: y + 0.4, w: 4.3, h: 1.45, fontSize: 13, paraSpaceAfter: 6 });
-  });
-  T(s, "We address one part of receivables automation, a market of about $5 billion, growing around 13% a year (Grand View Research).", { x: 0.5, y: 4.85, w: 9, h: 0.3, fontSize: 10.5, italic: true, color: SLATE });
-  s.addNotes("For the client: cash in earlier. Fewer cancellation notices.\n\nFor Cognizant: a new AI service, in accounts we already support.\n\nBig platforms already predict late payments. Ours is a lighter layer. It sits beside the client's billing system. Built for insurance. Notes help, but aren't required.\n\nIt isn't tied to one billing system. And other teams can follow the method.\n\nWe address one part of receivables automation. A market of about five billion dollars.");
+  s = content("What it means for the client, and for us", "Main");
+  T(s, "For the client", { x: 0.5, y: 1.05, w: 4.3, h: 0.4, fontSize: 16, bold: true, color: TEAL });
+  bullets(s, ["Cash comes in earlier, and fewer policies get a cancellation notice", "The receivables team works the invoices that need it first", "Disputes and billing issues are sorted before the due date", "A steadier, more predictable cash flow"], { x: 0.5, y: 1.5, w: 4.3, h: 2.9, fontSize: 15, paraSpaceAfter: 10 });
+  T(s, "For Cognizant", { x: 5.2, y: 1.05, w: 4.3, h: 0.4, fontSize: 16, bold: true, color: NAVY });
+  bullets(s, ["A new AI service we can offer in billing accounts we already support", "A method and playbook, so the next team starts faster", "A working example of machine learning and generative AI used together, with controls"], { x: 5.2, y: 1.5, w: 4.3, h: 2.9, fontSize: 15, paraSpaceAfter: 10 });
+  T(s, "The ranking is measured. The cash and cost effects need a pilot to measure.", { x: 0.5, y: 4.6, w: 9, h: 0.3, fontSize: 11, italic: true, color: SLATE });
+  s.addNotes("For the client: cash in earlier, and fewer cancellation notices.\n\nFor Cognizant: a new AI service, in accounts we already support.");
+
+
+  // ROI method
+  s = content("How we estimate ROI, without client figures", "Main");
+  tag(s, PROP);
+  const rf = [["3 IT figures", "Notices sent, premium on notices, late-payment accounts", "ext"], ["Model accuracy", "Test result: 60% flagged, 46% correct", "int"], ["Planning assumptions", "Low, middle, high; each labelled", "prop"], ["Excel calculator", "Formulas, no client data stored here", "key"], ["Outputs", "Net benefit, ROI, break-even success rate", "navy"]];
+  rf.forEach(([h, b, k], i) => { const x = 0.5 + i * 1.84; box(s, x, 1.3, 1.62, 0.95, h, b, k); if (i < 4) arr(s, x + 1.63, 1.775, x + 1.83, 1.775); });
+  T(s, [{ text: "ROI = ", options: { bold: true, color: NAVY } }, { text: "(admin savings + earlier cash + bad debt avoided \u2212 extra follow-up \u2212 running cost) \u00f7 running cost" }], { x: 0.5, y: 2.42, w: 9, h: 0.3, fontSize: 12 });
+  card(s, 0.5, 2.85, 3.0, 2.1, "DCEFEA");
+  bullets(s, [{ text: "Why break-even leads", options: { bold: true, color: TEAL } }, "Answers \"what must be true for this to pay off?\"", "Needs no client totals in the deck", "Example: pays off if early contact prevents 13% of flagged notices (sample inputs)"], { x: 0.65, y: 2.92, w: 2.75, h: 2.0, fontSize: 11 });
+  card(s, 3.7, 2.85, 5.8, 2.1, MIST);
+  bullets(s, [{ text: "Conditions and caveats", options: { bold: true, color: AMB } }, "Client agrees which business is in scope", "Early contact allowed by regulation and broker agreements", "Built from IT data plus typical planning assumptions, each labelled; not yet confirmed by Finance", "Accuracy from public B2B invoices: re-measured on client data", "Final ROI recalculated from pilot results at the last gate", "Client figures entered offline, inside company systems"], { x: 3.85, y: 2.92, w: 5.55, h: 2.0, fontSize: 10.5, paraSpaceAfter: 2 });
+  s.addNotes("We built an ROI template in Excel, for insurance billing.\n\nWith real yearly figures, in the expected case, the ROI is about {A} percent. It pays off as long as about {7.8} percent of early calls prevent a cancellation notice.\n\nIt's an estimate. The pilot measures that number.");
+
+  s = content("Before investing: prove it in a pilot", "Main");
+  bullets(s, [{"text": "Confirm the team's current workflow, and where invoices, payments and notes live", "options": {"bullet": {"type": "number"}}}, {"text": "Get access to a data science workspace inside the client's environment", "options": {"bullet": {"type": "number"}}}, {"text": "Build the dataset from the client's systems; extra analysis for their data fields", "options": {"bullet": {"type": "number"}}}, {"text": "Train on past invoices, then test on recent invoices the model has never seen", "options": {"bullet": {"type": "number"}}}, {"text": "Check it beats the team's current method, and whether the notes add value", "options": {"bullet": {"type": "number"}}}, {"text": "Run it with one team, measure cash and effort, re-run the ROI, then decide", "options": {"bullet": {"type": "number"}}}], { x: 0.5, y: 1.1, w: 9, h: 3.0, fontSize: 16, paraSpaceAfter: 10 });
+  T(s, "Client data stays inside the client's environment and is not given to outside AI tools.", { x: 0.5, y: 4.1, w: 9, h: 0.35, fontSize: 14, color: INK });
+  T(s, "Each step is a go or no-go, so little is spent until the client's own data shows it works.", { x: 0.5, y: 4.6, w: 9, h: 0.4, fontSize: 14, bold: true, color: TEAL });
+  s.addNotes("Before investing, we'd prove it in a pilot.\n\nInside the client's environment. Client data stays there.\n\nTest on unseen invoices. Compare with what the team does today. Then decide, step by step.");
+
+
+  s = content("Where the industry is going", "Main");
+  bullets(s, ["Finance teams are adopting AI assistants and agents. Gartner says 57% are implementing or planning agentic AI.", "Collections are moving from chasing late payments to predicting them.", "The expectation is controlled AI: it suggests, a person decides, and everything is logged."], { x: 0.5, y: 1.15, w: 8.8, h: 2.4, fontSize: 17, paraSpaceAfter: 14 });
+  T(s, "This app follows all three, in a working prototype on public data.", { x: 0.5, y: 3.7, w: 9, h: 0.4, fontSize: 15, bold: true, color: TEAL });
+  T(s, "Gartner figure as cited by Billtrust, 2026.", { x: 0.5, y: 4.8, w: 9, h: 0.25, fontSize: 9, color: SLATE });
+  s.addNotes("This fits the trend: AI assistants in finance, with a person in control.");
+
+
+  s = content("Where it fits", "Main");
+  bullets(s, ["Large receivables platforms, such as HighRadius and Microsoft Dynamics 365, already predict late payments. They are full platforms, licensed and set up separately.", "This is a lighter layer beside the billing system the client already runs. It is built around insurance billing (insured or broker, cancellation notices) and uses customer interaction notes, where the client records them.", "What's hard to copy is the domain knowledge and the access to the client's data, in accounts where Cognizant already supports billing."], { x: 0.5, y: 1.1, w: 9, h: 2.9, fontSize: 15, paraSpaceAfter: 10 });
+  card(s, 0.5, 4.05, 9.0, 0.75, MIST);
+  T(s, [{ text: "Market: ", options: { bold: true, color: NAVY } }, { text: "we address one part of receivables automation: predicting and prioritizing collections. The overall market is about $5 billion, growing around 13% a year (Grand View Research)." }], { x: 0.7, y: 4.05, w: 8.6, h: 0.75, fontSize: 12.5, valign: "middle" });
+  s.addNotes("Big platforms already predict late payments. Ours is a lighter layer, beside the client's billing system, built for insurance.\n\nIt addresses one part of a receivables automation market of about five billion dollars.");
+
+
+  s = content("Can other teams use it?", "Main");
+  bullets(s, ["Yes, as a method: a playbook covering the data checklist, the two checks, testing on unseen invoices, safe use of AI, and the pilot steps.", "It needs invoice and payment data that any billing system has; notes are optional. So it is not tied to one system.", "The prototype is a working reference. Each team builds in its own tools and platform.", "It fits any team that bills by invoice: other insurers, utilities, telecom, distribution."], { x: 0.5, y: 1.15, w: 8.8, h: 3.6, fontSize: 17, paraSpaceAfter: 14 });
+  s.addNotes("Other teams can follow the method. It isn't tied to one billing system.");
+
 
   // 26 Conclusion
     s = pres.addSlide({ masterName: "DARK", sectionTitle: "Main" });
   T(s, "Conclusion and business opportunity", { x: 0.6, y: 0.35, w: 8.8, h: 0.6, fontSize: 26, bold: true, color: WHITE, fontFace: "Cambria" });
   T(s, "“We have developed an application that helps identify payment risks before invoices become overdue. By combining predictive insights, invoice-level explanations, and updated risk assessments, the solution creates an opportunity to move from reactive collections toward proactive receivables management. With appropriate client data integration, security, validation, and operational controls, the application can be evaluated for enterprise deployment.”", { x: 0.6, y: 1.0, w: 8.8, h: 1.55, fontSize: 13, italic: true, color: "CADCE8", fontFace: "Cambria" });
   [["Demonstrated", "Ranking that beats a simple rule on unseen invoices; 64% of late invoices in the riskiest 20%", "7FD1B9"], ["Implemented", "Working app: two checks, reasons, bands, reminder and call brief with human approval", "A8DC8F"], ["Needed for production", "Client data, connectors, security, MLOps, real notes, fairness fixes", AMB], ["Opportunity", "A pilot with one team to measure cash and effort benefits", "8FB3D9"]].forEach(([h, b, col], i) => { const x = 0.6 + i * 2.25; s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y: 2.8, w: 2.05, h: 2.1, rectRadius: 0.06, fill: { color: "13496D" }, line: { color: col, width: 1.5 } }); T(s, h, { x: x + 0.15, y: 2.9, w: 1.8, h: 0.35, fontSize: 13, bold: true, color: col }); T(s, b, { x: x + 0.15, y: 3.3, w: 1.8, h: 1.5, fontSize: 11, color: WHITE }); });
-  s.addNotes("So, in short.\n\nA working app. It predicts late payments before the due date. It explains why. And it helps a person act early.\n\nThe next step is a pilot with one billing team.\n\nThank you.");
+  s.addNotes("To sum up: a working app that predicts late payments early, explains why, and helps a person act.\n\nNext step: a pilot with one billing team.\n\nThank you.");
 
   pres.addSection({ title: "Backup" });
   s = pres.addSlide({ masterName: "DIVIDER", sectionTitle: "Backup" });
   s.addText("Backup slides", { placeholder: "title" });
-  s.addText("For questions: the app pages, the technical build, enterprise rollout, ROI, risks and evidence.", { placeholder: "body" });
-  s = content("How the model works, in plain terms", "Backup");
-  T(s, "Learned once, ahead of time", { x: 0.5, y: 1.05, w: 4.3, h: 0.3, fontSize: 12, bold: true, color: SLATE, align: "center" });
-  T(s, "Run every day", { x: 5.2, y: 1.05, w: 4.3, h: 0.3, fontSize: 12, bold: true, color: SLATE, align: "center" });
-  box(s, 0.5, 1.45, 1.95, 1.15, "Past invoices", "Already paid, so we know which were late", "int");
-  arr(s, 2.47, 2.025, 2.83, 2.025);
-  box(s, 2.85, 1.45, 1.95, 1.15, "The model learns", "Which patterns usually come before a late payment", "key");
-  arr(s, 4.82, 2.025, 5.18, 2.025);
-  box(s, 5.2, 1.45, 1.95, 1.15, "Today's open invoices", "Not paid yet, outcome unknown", "int");
-  arr(s, 7.17, 2.025, 7.53, 2.025);
-  box(s, 7.55, 1.45, 1.95, 1.15, "For each invoice", "Chance of late payment, with the reasons", "navy");
-  bullets(s, ["Patterns are things like how often this customer paid late before, their payment terms, and what the notes say.", "The model is not changed when it scores today's invoices; it only applies what it learned.", "We checked it on later invoices it had never seen. That is where the results come from."], { x: 0.5, y: 2.95, w: 9, h: 1.9, fontSize: 14, paraSpaceAfter: 9 });
-  s.addNotes("Backup. How the model works, in plain terms: it learns from past paid invoices, then scores today's open invoices, and it was tested on invoices it had never seen.");
-
-
-  // 2 Problem
-  s = content("The problem: delays are found only after the due date", "Backup");
-  const life = ["Invoice created", "Invoice delivered", "Payment due date", "Paid or delayed", "Collections follow-up"];
-  life.forEach((t, i) => { const x = 0.5 + i * 1.84; box(s, x, 1.15, 1.6, 0.55, t, null, i >= 3 ? "navy" : "int"); if (i < 4) arr(s, x + 1.62, 1.425, x + 1.82, 1.425); });
-  T(s, "Invoice-to-payment lifecycle", { x: 0.5, y: 0.93, w: 4, h: 0.2, fontSize: 9.5, color: SLATE });
-  const lane = (y, label, col, cells, hi) => {
-    T(s, label, { x: 0.5, y: y, w: 1.5, h: 0.75, fontSize: 13, bold: true, color: col, valign: "middle" });
-    cells.forEach((t, i) => { const x = 2.1 + i * 1.88; s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y: y + 0.08, w: 1.72, h: 0.6, rectRadius: 0.05, fill: { color: hi.includes(i) ? (col === RED ? "F6E1DC" : "DCEFEA") : MIST }, line: { type: "none" } }); T(s, t, { x: x + 0.06, y: y + 0.08, w: 1.6, h: 0.6, fontSize: 11, align: "center", valign: "middle" }); if (i < 3) arr(s, x + 1.73, y + 0.38, x + 1.87, y + 0.38); });
-  };
-  lane(2.0, "Before: reactive", RED, ["Invoice goes out, no risk view", "Team waits for the due date", "Payment is late", "Investigation starts after the fact"], [2, 3]);
-  lane(2.95, "After: proactive", TEAL, ["Risk estimated on invoice day", "Re-checked 10 days before due", "Riskiest invoices worked first", "Blockers found before the due date"], [0, 1]);
-  [["Cash arrives later than planned", RED], ["Cash forecasts are less certain", AMB], ["Effort spent on low-risk invoices", SLATE], ["Disputes and billing issues found late", NAVY]].forEach(([t, col], i) => { const x = 0.5 + i * 2.28; card(s, x, 4.05, 2.1, 0.85, MIST); s.addShape(pres.shapes.OVAL, { x: x + 0.15, y: 4.33, w: 0.28, h: 0.28, fill: { color: col }, line: { type: "none" } }); T(s, t, { x: x + 0.55, y: 4.05, w: 1.45, h: 0.85, fontSize: 12, valign: "middle" }); });
-  s.addNotes("Backup slide.");
-
-  // 3 Solution
-  s = content("Our solution: predict, understand, act early", "Backup");
-  [["Predict", "A probability of late payment for every open invoice, on invoice day and again 10 days before due", I.chart, TEAL], ["Understand", "The reasons behind each estimate, in plain words, from the customer's own history", I.search, NAVY], ["Act early", "A ranked worklist, a suggested action, and a reminder or call brief that a person approves", I.bolt, AMB]].forEach(([h, b, img, col], i) => {
-    const x = 0.5 + i * 3.05; card(s, x, 1.15, 2.85, 2.85, MIST); disc(s, x + 1.0, 1.35, 0.8, col, img);
-    T(s, h, { x: x + 0.2, y: 2.25, w: 2.45, h: 0.4, fontSize: 19, bold: true, color: NAVY, align: "center", fontFace: "Cambria" });
-    T(s, b, { x: x + 0.25, y: 2.7, w: 2.35, h: 1.2, fontSize: 13, align: "center" });
-    if (i < 2) arr(s, x + 2.87, 2.55, x + 3.03, 2.55);
-  });
-  card(s, 0.5, 4.2, 9.0, 0.8, "DCEFEA");
-  T(s, [{ text: "Reactive → proactive: ", options: { bold: true, color: TEAL } }, { text: "the question changes from \"who is late?\" to \"who is likely to be late, why, and what should we do first?\"" }], { x: 0.75, y: 4.2, w: 8.5, h: 0.8, fontSize: 14, valign: "middle" });
-  s.addNotes("Backup slide.");
-
-  s = content("What it means for the client, and for us", "Backup");
-  T(s, "For the client", { x: 0.5, y: 1.05, w: 4.3, h: 0.4, fontSize: 16, bold: true, color: TEAL });
-  bullets(s, ["Cash comes in earlier, and fewer policies get a cancellation notice", "The receivables team works the invoices that need it first", "Disputes and billing issues are sorted before the due date", "A steadier, more predictable cash flow"], { x: 0.5, y: 1.5, w: 4.3, h: 2.9, fontSize: 15, paraSpaceAfter: 10 });
-  T(s, "For Cognizant", { x: 5.2, y: 1.05, w: 4.3, h: 0.4, fontSize: 16, bold: true, color: NAVY });
-  bullets(s, ["A new AI service we can offer in billing accounts we already support", "A method and playbook, so the next team starts faster", "A working example of machine learning and generative AI used together, with controls"], { x: 5.2, y: 1.5, w: 4.3, h: 2.9, fontSize: 15, paraSpaceAfter: 10 });
-  T(s, "The ranking is measured. The cash and cost effects need a pilot to measure.", { x: 0.5, y: 4.6, w: 9, h: 0.3, fontSize: 11, italic: true, color: SLATE });
-  s.addNotes("Backup slide.");
-
-
-  s = content("Where the industry is going", "Backup");
-  bullets(s, ["Finance teams are adopting AI assistants and agents. Gartner says 57% are implementing or planning agentic AI.", "Collections are moving from chasing late payments to predicting them.", "The expectation is controlled AI: it suggests, a person decides, and everything is logged."], { x: 0.5, y: 1.15, w: 8.8, h: 2.4, fontSize: 17, paraSpaceAfter: 14 });
-  T(s, "This app follows all three, in a working prototype on public data.", { x: 0.5, y: 3.7, w: 9, h: 0.4, fontSize: 15, bold: true, color: TEAL });
-  T(s, "Gartner figure as cited by Billtrust, 2026.", { x: 0.5, y: 4.8, w: 9, h: 0.25, fontSize: 9, color: SLATE });
-  s.addNotes("Backup slide.");
-
-
-  s = content("Where it fits", "Backup");
-  bullets(s, ["Large receivables platforms, such as HighRadius and Microsoft Dynamics 365, already predict late payments. They are full platforms, licensed and set up separately.", "This is a lighter layer beside the billing system the client already runs. It is built around insurance billing (insured or broker, cancellation notices) and uses customer interaction notes, where the client records them.", "What's hard to copy is the domain knowledge and the access to the client's data, in accounts where Cognizant already supports billing."], { x: 0.5, y: 1.1, w: 9, h: 2.9, fontSize: 15, paraSpaceAfter: 10 });
-  card(s, 0.5, 4.05, 9.0, 0.75, MIST);
-  T(s, [{ text: "Market: ", options: { bold: true, color: NAVY } }, { text: "we address one part of receivables automation: predicting and prioritizing collections. The overall market is about $5 billion, growing around 13% a year (Grand View Research)." }], { x: 0.7, y: 4.05, w: 8.6, h: 0.75, fontSize: 12.5, valign: "middle" });
-  s.addNotes("Backup slide.");
-
-
-  s = content("Can other teams use it?", "Backup");
-  bullets(s, ["Yes, as a method: a playbook covering the data checklist, the two checks, testing on unseen invoices, safe use of AI, and the pilot steps.", "It needs invoice and payment data that any billing system has; notes are optional. So it is not tied to one system.", "The prototype is a working reference. Each team builds in its own tools and platform.", "It fits any team that bills by invoice: other insurers, utilities, telecom, distribution."], { x: 0.5, y: 1.15, w: 8.8, h: 3.6, fontSize: 17, paraSpaceAfter: 14 });
-  s.addNotes("Backup slide.");
-
+  s.addText("For questions: the app pages, the technical build, enterprise rollout, risks and evidence.", { placeholder: "body" });
+  s = content("ROI calculation: worked example (sample inputs)", "Backup");
+  T(s, "Sample inputs (replace with your figures): 10,000 notices a year · $50M premium on those notices · 8,000 accounts with a late payment", { x: 0.5, y: 1.0, w: 9, h: 0.4, fontSize: 11, bold: true, color: AMB });
+  const rr = (l, a, b, c, bold) => [bold ? { text: l, options: { bold: true } } : l, ...[a, b, c].map(v => ({ text: v, options: { align: "right", bold: !!bold } }))];
+  s.addTable([[{ text: "Result per year", options: { bold: true, color: WHITE, fill: { color: HEX.navy } } }, ...["Low", "Middle", "High"].map(h => ({ text: h, options: { bold: true, color: WHITE, fill: { color: HEX.navy }, align: "right" } }))],
+    rr("Notices avoided", "400", "1,200", "2,100"), rr("Total benefit", "$69K", "$324K", "$915K"), rr("Extra follow-up effort", "$240K", "$117K", "$69K"),
+    rr("Running cost", "$150K", "$100K", "$75K"), rr("Net benefit", "-$321K", "$107K", "$771K", true), rr("ROI", "-214%", "107%", "1,028%", true),
+    rr("Break-even: early-contact success needed", "56%", "13%", "5%")],
+    { x: 0.5, y: 1.5, w: 9.0, colW: [4.2, 1.6, 1.6, 1.6], fontSize: 12, color: HEX.ink, border: { type: "solid", color: HEX.grid, pt: 0.5 }, rowH: 0.38, fontFace: "Calibri", valign: "middle" });
+  T(s, "Estimate only. Low and high are sensitivity cases; the real ROI comes from the pilot.", { x: 0.5, y: 4.75, w: 9, h: 0.3, fontSize: 11, italic: true, color: SLATE });
+  s.addNotes("Backup. Worked example from the ROI template, using its sample inputs. Replace the figures and these notes with your own.");
 
   // 5 Overview
   s = content("Application overview: six pages, two views", "Backup");
@@ -457,29 +476,6 @@ async function icon(Comp, color) {
   bullets(s, [{ text: "Application operations (proposed)", options: { bold: true, color: AMB } }, "App and API health, error logging", "Data pipeline monitoring and alerts", "Fallback when scoring fails: show last scores", "Database backup, recovery, availability targets"], { x: 5.75, y: 3.15, w: 3.6, h: 1.78, fontSize: 10.5, paraSpaceAfter: 2 });
   legend(s);
   s.addNotes("The loop on the left is the model lifecycle. Train with versioned data and code; register the model with its version and model card; validate on a time split with the fairness check and a sign-off; deploy while keeping the previous version ready; monitor drift, calibration and data quality; collect actual payment outcomes and compare them with what was predicted, which is the evidence for retraining. Rollback means re-deploying the previous registered version. Built today: MLflow tracking, frozen models with cards and hashes, a single frozen test evaluation and 281 automated tests, including the leakage rules. Proposed: a model registry, monitoring, alerts, the outcome feedback loop and the operational items on the right. The monthly retraining cadence is a starting point to agree with the client.");
-
-  // ROI method
-  s = content("How we estimate ROI, without client figures", "Backup");
-  tag(s, PROP);
-  const rf = [["3 IT figures", "Notices sent, premium on notices, late-payment accounts", "ext"], ["Model accuracy", "Test result: 60% flagged, 46% correct", "int"], ["Planning assumptions", "Low, middle, high; each labelled", "prop"], ["Excel calculator", "Formulas, no client data stored here", "key"], ["Outputs", "Net benefit, ROI, break-even success rate", "navy"]];
-  rf.forEach(([h, b, k], i) => { const x = 0.5 + i * 1.84; box(s, x, 1.3, 1.62, 0.95, h, b, k); if (i < 4) arr(s, x + 1.63, 1.775, x + 1.83, 1.775); });
-  T(s, [{ text: "ROI = ", options: { bold: true, color: NAVY } }, { text: "(admin savings + earlier cash + bad debt avoided \u2212 extra follow-up \u2212 running cost) \u00f7 running cost" }], { x: 0.5, y: 2.42, w: 9, h: 0.3, fontSize: 12 });
-  card(s, 0.5, 2.85, 3.0, 2.1, "DCEFEA");
-  bullets(s, [{ text: "Why break-even leads", options: { bold: true, color: TEAL } }, "Answers \"what must be true for this to pay off?\"", "Needs no client totals in the deck", "Example: pays off if early contact prevents 13% of flagged notices (sample inputs)"], { x: 0.65, y: 2.92, w: 2.75, h: 2.0, fontSize: 11 });
-  card(s, 3.7, 2.85, 5.8, 2.1, MIST);
-  bullets(s, [{ text: "Conditions and caveats", options: { bold: true, color: AMB } }, "Client agrees which business is in scope", "Early contact allowed by regulation and broker agreements", "Built from IT data plus typical planning assumptions, each labelled; not yet confirmed by Finance", "Accuracy from public B2B invoices: re-measured on client data", "Final ROI recalculated from pilot results at the last gate", "Client figures entered offline, inside company systems"], { x: 3.85, y: 2.92, w: 5.55, h: 2.0, fontSize: 10.5, paraSpaceAfter: 2 });
-  s.addNotes("How we estimate return without showing any client totals. Three yearly figures come from IT systems: cancellation notices sent, premium on those notices and accounts with at least one late payment. They are entered offline into an Excel calculator, together with the model's test accuracy and planning assumptions in low, middle and high cases: early-contact success, cost per notice and per reinstatement, cost of capital, write-off rate, collector time and running cost. Each assumption is labelled; only cost of capital and agency fees are common rules of thumb, the rest are planning assumptions to replace in the pilot. The calculator returns net benefit, ROI and the break-even success rate. We lead with break-even because it answers what must be true for the solution to pay off without exposing client figures. The conditions on the right matter: the client must agree the scope of business, early contact must be allowed, and the final ROI is recalculated from measured pilot results.");
-
-  s = content("ROI calculation: worked example (sample inputs)", "Backup");
-  T(s, "Sample inputs (replace with your figures): 10,000 notices a year · $50M premium on those notices · 8,000 accounts with a late payment", { x: 0.5, y: 1.0, w: 9, h: 0.4, fontSize: 11, bold: true, color: AMB });
-  const rr = (l, a, b, c, bold) => [bold ? { text: l, options: { bold: true } } : l, ...[a, b, c].map(v => ({ text: v, options: { align: "right", bold: !!bold } }))];
-  s.addTable([[{ text: "Result per year", options: { bold: true, color: WHITE, fill: { color: HEX.navy } } }, ...["Low", "Middle", "High"].map(h => ({ text: h, options: { bold: true, color: WHITE, fill: { color: HEX.navy }, align: "right" } }))],
-    rr("Notices avoided", "400", "1,200", "2,100"), rr("Total benefit", "$69K", "$324K", "$915K"), rr("Extra follow-up effort", "$240K", "$117K", "$69K"),
-    rr("Running cost", "$150K", "$100K", "$75K"), rr("Net benefit", "-$321K", "$107K", "$771K", true), rr("ROI", "-214%", "107%", "1,028%", true),
-    rr("Break-even: early-contact success needed", "56%", "13%", "5%")],
-    { x: 0.5, y: 1.5, w: 9.0, colW: [4.2, 1.6, 1.6, 1.6], fontSize: 12, color: HEX.ink, border: { type: "solid", color: HEX.grid, pt: 0.5 }, rowH: 0.38, fontFace: "Calibri", valign: "middle" });
-  T(s, "Estimate only. Low and high are sensitivity cases; the real ROI comes from the pilot.", { x: 0.5, y: 4.75, w: 9, h: 0.3, fontSize: 11, italic: true, color: SLATE });
-  s.addNotes("Backup. Worked example from the ROI template, using its sample inputs. Replace the figures and these notes with your own.");
 
   // 24 Roadmap
   s = content("Production implementation roadmap", "Backup");
