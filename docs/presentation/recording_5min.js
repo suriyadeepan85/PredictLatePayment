@@ -142,6 +142,20 @@ async function icon(Comp, color) {
   s = pres.addSlide({ masterName: "DIVIDER", sectionTitle: "Backup" });
   s.addText("Backup slides", { placeholder: "title" });
   s.addText("For questions: the app pages, the technical build, enterprise rollout, ROI, risks and evidence.", { placeholder: "body" });
+  s = content("How the model works, in plain terms", "Backup");
+  T(s, "Learned once, ahead of time", { x: 0.5, y: 1.05, w: 4.3, h: 0.3, fontSize: 12, bold: true, color: SLATE, align: "center" });
+  T(s, "Run every day", { x: 5.2, y: 1.05, w: 4.3, h: 0.3, fontSize: 12, bold: true, color: SLATE, align: "center" });
+  box(s, 0.5, 1.45, 1.95, 1.15, "Past invoices", "Already paid, so we know which were late", "int");
+  arr(s, 2.47, 2.025, 2.83, 2.025);
+  box(s, 2.85, 1.45, 1.95, 1.15, "The model learns", "Which patterns usually come before a late payment", "key");
+  arr(s, 4.82, 2.025, 5.18, 2.025);
+  box(s, 5.2, 1.45, 1.95, 1.15, "Today's open invoices", "Not paid yet, outcome unknown", "int");
+  arr(s, 7.17, 2.025, 7.53, 2.025);
+  box(s, 7.55, 1.45, 1.95, 1.15, "For each invoice", "Chance of late payment, with the reasons", "navy");
+  bullets(s, ["Patterns are things like how often this customer paid late before, their payment terms, and what the notes say.", "The model is not changed when it scores today's invoices; it only applies what it learned.", "We checked it on later invoices it had never seen. That is where the results come from."], { x: 0.5, y: 2.95, w: 9, h: 1.9, fontSize: 14, paraSpaceAfter: 9 });
+  s.addNotes("Backup. How the model works, in plain terms: it learns from past paid invoices, then scores today's open invoices, and it was tested on invoices it had never seen.");
+
+
   // 2 Problem
   s = content("The problem: delays are found only after the due date", "Backup");
   const life = ["Invoice created", "Invoice delivered", "Payment due date", "Paid or delayed", "Collections follow-up"];
@@ -438,7 +452,7 @@ async function icon(Comp, color) {
   T(s, "Rollback: re-deploy the previous registered version", { x: 0.7, y: 3.65, w: 4.6, h: 0.3, fontSize: 10.5, italic: true, color: AMB });
   T(s, "Retrain monthly or when drift is detected", { x: 0.7, y: 3.95, w: 4.6, h: 0.3, fontSize: 10.5, italic: true, color: SLATE });
   card(s, 5.6, 1.25, 3.9, 1.7, "DCEFEA");
-  bullets(s, [{ text: "Built today", options: { bold: true, color: TEAL } }, "MLflow experiment tracking", "Frozen models with cards and hashes", "Single, frozen test evaluation", "281 automated tests incl. leakage rules"], { x: 5.75, y: 1.3, w: 3.6, h: 1.62, fontSize: 10.5, paraSpaceAfter: 2 });
+  bullets(s, [{ text: "Built today", options: { bold: true, color: TEAL } }, "MLflow experiment tracking", "Frozen models with cards and hashes", "Single, frozen test evaluation", "410 automated tests incl. leakage rules"], { x: 5.75, y: 1.3, w: 3.6, h: 1.62, fontSize: 10.5, paraSpaceAfter: 2 });
   card(s, 5.6, 3.1, 3.9, 1.85, MIST);
   bullets(s, [{ text: "Application operations (proposed)", options: { bold: true, color: AMB } }, "App and API health, error logging", "Data pipeline monitoring and alerts", "Fallback when scoring fails: show last scores", "Database backup, recovery, availability targets"], { x: 5.75, y: 3.15, w: 3.6, h: 1.78, fontSize: 10.5, paraSpaceAfter: 2 });
   legend(s);
@@ -498,7 +512,7 @@ async function icon(Comp, color) {
 
   s = content("Technology, files and open gaps", "Backup");
   card(s, 0.5, 1.05, 4.35, 3.95, MIST);
-  bullets(s, [{ text: "Technology actually used", options: { bold: true, color: NAVY } }, "Python, pandas, NumPy", "scikit-learn 1.9 (logistic regression)", "XGBoost 3.4 (comparison only)", "MLflow 3.18 (experiment tracking)", "Streamlit 1.67 (app), joblib (models)", "Anthropic Claude API (Haiku) for drafts and call briefs, masked fields only", "pytest: 410 tests", "Hosting: Streamlit Community Cloud from a private GitHub repo", "Key files: src/model/predict.py, app/precompute.py, docs/data_contract.md, reports/evaluation/metrics.json"], { x: 0.65, y: 1.12, w: 4.1, h: 3.85, fontSize: 11, paraSpaceAfter: 2 });
+  bullets(s, [{ text: "Technology actually used", options: { bold: true, color: NAVY } }, "Python, pandas, NumPy", "scikit-learn 1.9 (logistic regression)", "XGBoost 3.4 (comparison only)", "MLflow 3.18 (experiment tracking)", "Streamlit 1.67 (app), joblib (models)", "Anthropic Claude API (Haiku) for drafts and call briefs, masked fields only", "pytest: 410 tests", "Hosting: Streamlit Community Cloud from a private GitHub repo", "Built with the help of AI coding tools; I reviewed and approved each step. The model was tested on invoices it had never seen, and the app is checked automatically by more than 400 tests.", "Key files: src/model/predict.py, app/precompute.py, docs/data_contract.md, reports/evaluation/metrics.json"], { x: 0.65, y: 1.12, w: 4.1, h: 3.85, fontSize: 11, paraSpaceAfter: 2 });
   card(s, 5.15, 1.05, 4.35, 3.95, "FBEFD9");
   bullets(s, [{ text: "[" + NC + "]", options: { bold: true, color: AMB } }, "API endpoints: none exist", "Database schema: none exists", "Hyperparameter search details", "Per-invoice outcome view in the app", "Risk trends over time", "Infrastructure sizing for a client", "Real collector notes and their effect", "Business impact (cash, effort): needs a pilot"], { x: 5.3, y: 1.12, w: 4.1, h: 3.85, fontSize: 11, paraSpaceAfter: 2 });
   s.addNotes("For technical reviewers: the left card lists only technology the project actually uses, with versions from requirements.txt. boto3 and SHAP are listed in requirements but not used by the app. The right card lists gaps we have deliberately not filled with assumptions: there are no API endpoints or database schema because the prototype has neither; hyperparameter search details, a per-invoice outcome view, trends over time and client sizing are not confirmed; and the effect of real notes and the business impact can only be measured with client data in a pilot.");
