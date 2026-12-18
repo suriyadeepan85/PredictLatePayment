@@ -17,9 +17,9 @@ def notes(k, text):
     assert c == 1, k; blk[k] = new
 for k in blk:
     blk[k] = re.sub(r'pres\.addSection\(\{ title: "(Opening|Close)" \}\);\n', "", blk[k])
-    sec = "Main" if k in ("title", "problem", "solution", "twostage", "stake", "close") else "Backup"
+    sec = "Main" if k in ("title", "problem", "solution", "twostage", "stake", "close", "roi") else "Backup"
     blk[k] = re.sub(r'"(Opening|A Business|B Application|C Technical|D Enterprise|Close|Appendix)"', '"%s"' % sec, blk[k])
-for k in ("title", "twostage", "stake", "close"):
+for k in ("title", "problem", "solution", "twostage", "stake", "close", "roi"):
     notes(k, N[k])
 rep("title", 'T(s, "Business problem · The application · Technical build · Enterprise implementation", { x: 0.6, y: 3.7, w: 5.6, h: 0.4, fontSize: 12, color: "9FB6C8" });\n', "")
 rep("title", "November 2026", "December 2026")
@@ -42,17 +42,11 @@ parts = {k: v.replace("__NOTES__", json.dumps(N.get(k, ""))) for k, v in re.find
 backup = '''  pres.addSection({ title: "Backup" });
   s = pres.addSlide({ masterName: "DIVIDER", sectionTitle: "Backup" });
   s.addText("Backup slides", { placeholder: "title" });
-  s.addText("For questions: the app pages, the technical build, enterprise rollout, ROI, risks and evidence.", { placeholder: "body" });'''
-for k in ("problem", "solution"):
-    blk[k] = re.sub(r'"Main"', '"Backup"', blk[k])
-    blk[k] = re.sub(r's\.addNotes\(".*?"\);', 's.addNotes("Backup slide.");', blk[k], count=1, flags=re.S)
-for k in ("benefits", "trends", "fits", "reuse"):
-    parts[k] = parts[k].replace('"Main"', '"Backup"').replace('s.addNotes("");', 's.addNotes("Backup slide.");')
-backup = backup.replace("architecture, how the reasons work, what changes for a real client, ROI, and risks.", "the problem in detail, benefits, trends, competitors, reuse, the app pages, the technical build, enterprise rollout, ROI, risks and evidence.")
-body = [header, '  pres.addSection({ title: "Main" });', blk["title"], parts["story"], parts["diff"], blk["twostage"], blk["stake"], parts["value"], blk["close"],
-        backup, parts["model"].replace('"Main"', '"Backup"'), blk["problem"], blk["solution"], parts["benefits"], parts["trends"], parts["fits"], parts["reuse"],
+  s.addText("For questions: the app pages, the technical build, enterprise rollout, risks and evidence.", { placeholder: "body" });'''
+body = [header, '  pres.addSection({ title: "Main" });', blk["title"], parts["story"], blk["problem"], blk["solution"], parts["diff"], parts["model"], blk["twostage"],
+        blk["stake"], parts["benefits"], blk["roi"], parts["pilot"], parts["trends"], parts["fits"], parts["reuse"], blk["close"], backup, parts["roiexample"],
         blk["overview"], blk["dash"], blk["invdet"], blk["predact"], blk["actions"],
         blk["arch"], blk["data"], parts["datasets"], blk["target"], blk["features"], blk["modeldev"], blk["classif"], blk["explain"], blk["evalu"],
-        blk["cur"], blk["client"], blk["integ"], blk["deploy"], blk["sec"], blk["mlops"], blk["roi"], parts["roiexample"], blk["road"], blk["risks"], blk["appx"], tail]
+        blk["cur"], blk["client"], blk["integ"], blk["deploy"], blk["sec"], blk["mlops"], blk["road"], blk["risks"], blk["appx"], tail]
 (here / "recording_5min.js").write_text("\n".join(body))
 print("written")

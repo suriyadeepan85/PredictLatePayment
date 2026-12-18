@@ -1,17 +1,27 @@
 # Recording instructions: 5-minute version
 
-Deck: `late_payment_5min.pptx`. Record slides 1 to 7; slides 8 onward are backup for questions. Read the speaker notes. The live demo happens during slide 4. Expected length: about 5 minutes.
+Deck: `late_payment_5min.pptx`. It has the same 15 main slides as the 10-minute deck, with much shorter notes. Record slides 1 to 15; slides 16 onward are backup. The live demo happens during slide 7. Expected length: about 5 minutes.
+
+In slide 10's notes, replace {A} with your ROI percentage and {7.8} with your break-even percentage from the Excel sheet.
 
 ## Running order
 | Slide | Content | Time |
 |---|---|---|
 | 1 | Title | 0:10 |
-| 2 | Why we built this | 0:30 |
-| 3 | What's different | 0:45 |
-| 4 | Real example, then the live demo | 2:15 |
-| 5 | Results | 0:20 |
-| 6 | Value, and where it fits | 0:35 |
-| 7 | Close | 0:15 |
+| 2 | Why we built this | 0:20 |
+| 3 | Problem | 0:15 |
+| 4 | Solution | 0:15 |
+| 5 | What's different | 0:25 |
+| 6 | How the model works | 0:20 |
+| 7 | Real example, then the live demo | 1:30 |
+| 8 | Results | 0:15 |
+| 9 | Benefits | 0:15 |
+| 10 | ROI | 0:20 |
+| 11 | Pilot | 0:20 |
+| 12 | Trends | 0:10 |
+| 13 | Where it fits | 0:20 |
+| 14 | Reuse | 0:10 |
+| 15 | Close | 0:10 |
 
 ## Before recording (15 minutes)
 1. **Check the AI works.** In Streamlit Cloud, Settings → Secrets must have `ANTHROPIC_API_KEY`. Open invoice 8401420623 and click **Write call brief** once. If you see an AI-written brief, you are set. If it says **AI unavailable: template used**, the key is missing or wrong: fix it, or keep going and say "without the AI service it falls back to a template".
@@ -35,13 +45,13 @@ Open Clipchamp → Record & create → **Screen and camera** (or **Screen**) →
 
 **C. PowerPoint's own Record** is not suitable: it records the slides only, not the browser demo.
 
-## The demo (during slide 4), click by click
-Read the first part of slide 4's notes on the slide, then:
+## The demo (during slide 7), click by click
+Read the first part of slide 7's notes on the slide, then:
 1. Alt+Tab to the browser and go to **Invoices**.
 2. Open the top row, invoice **8401420623**.
-3. Point at **48%** (invoice day) and **83%** (today), then the note about being billed twice, and **Open dispute: no reminder**.
-4. Zoom in (Ctrl and +). Click **Write call brief**, open the **Call brief** section, scroll slowly. Zoom back (Ctrl and 0).
-5. Alt+Tab to PowerPoint, type **5**, press Enter.
+3. Point at **48%** (invoice day) and **83%** (today), then the note about being billed twice.
+4. Click **Write call brief** and open the **Call brief** section.
+5. Alt+Tab to PowerPoint, type **8**, press Enter.
 
 ## Tips
 - Speak a little slower than feels natural, and pause for a second after each slide change.
